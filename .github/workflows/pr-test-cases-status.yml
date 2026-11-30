@@ -45,8 +45,10 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      # write: keep the single readiness comment current.
+      # issues: read is for the linked-issue lookup in the readiness checks.
       issues: read
+      # Comments on a PR are written with pull-requests: write; issues: write is
+      # not needed (pr-prod-schema-check.yml posts its comment the same way).
       pull-requests: write
       statuses: write
     steps:
@@ -81,7 +83,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # issues: read is for the linked-issue lookup in the readiness checks.
       issues: read
+      # Comments on a PR are written with pull-requests: write; issues: write is
+      # not needed (pr-prod-schema-check.yml posts its comment the same way).
       pull-requests: write
     steps:
       - name: Checkout trusted scripts
