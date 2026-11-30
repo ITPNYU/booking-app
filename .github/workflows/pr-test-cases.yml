@@ -4,14 +4,20 @@ name: PR Test Cases
 #
 #   1. When a PR to main opens, Claude reads the diff and the linked issue and
 #      writes the test cases the author must run by hand, plus one more box
-#      when the PR changes the tenant schema: "applied to dev, staging, prod". A trusted script
-#      posts them as one comment with a checkbox per case.
+#      when the PR needs a tenant schema change: "applied to dev, staging,
+#      prod". A trusted script posts them as one comment with a checkbox per
+#      case.
 #   2. The commit status "Test cases" on the PR head mirrors that comment:
 #      pending until every box is ticked and the author has replied with a
-#      screenshot or video of the passing result. Requiring that status on main (repo
-#      ruleset) is what blocks the merge.
+#      screenshot or video of the passing result. Requiring that status on
+#      main (repo ruleset) is what blocks the merge.
 #   3. On a review request, one readiness comment lists every check with its
 #      result. It is edited in place as the PR changes and ends up all green.
+#
+# This file holds step 1, the only part that checks out PR code. Steps 2 and 3
+# react to comments, so they live in pr-test-cases-status.yml: a workflow
+# triggered by issue_comment runs with the default branch's privileges and
+# must never contain a job that checks out a PR head.
 #
 # Manual dispatch: generate test cases for a PR that predates this workflow,
 # regenerate them after the PR changed direction, or waive the gate (hotfix,
@@ -20,12 +26,7 @@ name: PR Test Cases
 on:
   pull_request:
     branches: [main]
-    # edited: a screenshot in the description counts too.
-    types: [opened, ready_for_review, reopened, synchronize, edited, review_requested]
-  # Ticking a checkbox edits the comment. Runs from the default branch.
-  # created: the author replied with the screenshot.
-  issue_comment:
-    types: [created, edited]
+    types: [opened, ready_for_review, reopened]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -327,80 +328,6 @@ jobs:
             PR_AUTHOR="$PR_AUTHOR" \
             REGENERATE="$REGENERATE" \
             /usr/bin/python3 /tmp/pr_test_cases.py post
-
-  gate:
-    name: Update test cases status
-    # A box was ticked (the bot's comment was edited), the PR author posted
-    # or edited a comment or the description (screenshot added or removed),
-    # or a new commit needs the status
-    # carried over to it.
-    if: >-
-      (github.event_name == 'issue_comment' &&
-       github.event.issue.pull_request &&
-       ((github.event.action == 'edited' &&
-         github.event.comment.user.login == 'github-actions[bot]' &&
-         contains(github.event.comment.body, '<!-- pr-test-cases -->')) ||
-        github.event.comment.user.login == github.event.issue.user.login)) ||
-      (github.event_name == 'pull_request' &&
-       contains(fromJSON('["synchronize","edited"]'), github.event.action) &&
-       github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: pr-test-cases-gate-${{ github.event.pull_request.number || github.event.issue.number }}
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      # write: keep the single readiness comment current.
-      issues: read
-      pull-requests: write
-      statuses: write
-    steps:
-      - name: Checkout trusted scripts
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-      - name: Recompute status
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          # Head is looked up at run time, so a tick that races a push lands
-          # on the current commit.
-          ACTOR: ${{ github.event_name == 'issue_comment' && github.event.sender.login || '' }}
-        run: python3 .github/scripts/pr_test_cases.py gate
-
-  # What the PR checklist used to ask the author to self-report (linked
-  # issue, unit tests, Claude's High comments answered, no conflicts) is
-  # checked here instead and shown in one comment.
-  remind-author:
-    name: Post the readiness comment
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.action == 'review_requested' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.requested_reviewer.type != 'Bot'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: write
-    steps:
-      - name: Checkout trusted scripts
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-      - name: Post or update the readiness comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: python3 .github/scripts/pr_test_cases.py remind
 
   waive:
     name: Waive test cases

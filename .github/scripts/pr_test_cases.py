@@ -196,6 +196,12 @@ def write_comment(repo: str, pr: str, existing: dict | None, body: str) -> dict:
 def gate(repo: str, pr: str, comment: dict | None = None, looked_up: bool = False) -> str:
     if not looked_up:
         comment = find_comment(repo, pr)
+    # A comment event fires on every PR, including release PRs into staging
+    # and prod that never get test cases. Without the bot's comment there is
+    # nothing to mirror, so leave such a PR without a status.
+    if comment is None and os.environ.get("SKIP_IF_NO_COMMENT", "").lower() == "true":
+        print("No test cases comment on this PR; leaving its status alone.")
+        return "skipped"
     sha, evidence = pr_info(repo, pr)
     state, description = evaluate(comment["body"] if comment else None,
                                   os.environ.get("ACTOR", ""), evidence)

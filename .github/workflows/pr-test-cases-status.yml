@@ -1,0 +1,98 @@
+name: PR Test Cases Status
+
+# Keeps the "Test cases" commit status and the readiness comment in step with
+# the PR. See pr-test-cases.yml for the whole picture.
+#
+# Every job here checks out only .github/scripts from the default branch and
+# talks to the GitHub API. Nothing in this file may check out a PR head: the
+# issue_comment trigger runs with the default branch's privileges.
+
+on:
+  pull_request:
+    branches: [main]
+    # synchronize: statuses are per commit, so carry it to the new head.
+    # edited: a screenshot in the description counts too.
+    types: [synchronize, edited, review_requested]
+  # edited: ticking a checkbox edits the bot's comment.
+  # created: the author replied with the screenshot.
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Update test cases status
+    # A box was ticked (the bot's comment was edited), the PR author posted
+    # or edited a comment or the description (screenshot added or removed),
+    # or a new commit needs the status
+    # carried over to it.
+    if: >-
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request &&
+       ((github.event.action == 'edited' &&
+         github.event.comment.user.login == 'github-actions[bot]' &&
+         contains(github.event.comment.body, '<!-- pr-test-cases -->')) ||
+        github.event.comment.user.login == github.event.issue.user.login)) ||
+      (github.event_name == 'pull_request' &&
+       contains(fromJSON('["synchronize","edited"]'), github.event.action) &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: pr-test-cases-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # write: keep the single readiness comment current.
+      issues: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Checkout trusted scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Recompute status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          # Head is looked up at run time, so a tick that races a push lands
+          # on the current commit.
+          ACTOR: ${{ github.event_name == 'issue_comment' && github.event.sender.login || '' }}
+          SKIP_IF_NO_COMMENT: ${{ github.event_name == 'issue_comment' }}
+        run: python3 .github/scripts/pr_test_cases.py gate
+
+  # What the PR checklist used to ask the author to self-report (linked
+  # issue, unit tests, Claude's High comments answered, no conflicts) is
+  # checked here instead and shown in one comment.
+  remind-author:
+    name: Post the readiness comment
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'review_requested' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.requested_reviewer.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Checkout trusted scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Post or update the readiness comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/pr_test_cases.py remind
