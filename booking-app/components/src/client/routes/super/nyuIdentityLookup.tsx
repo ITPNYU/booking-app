@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Divider,
   InputAdornment,
@@ -13,13 +12,12 @@ import {
   TableBody,
   TableCell,
   TableContainer,
-  TableHead,
   TableRow,
   TextField,
   Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { TENANTS } from "../../../constants/tenants";
 import {
   explainIdentityProgramMatch,
@@ -77,154 +75,21 @@ function tenantAccess(
   tenantId: string,
   identity: IdentityDeptFields,
   programMapping: Record<string, unknown>,
-): { label: string; color: "success" | "error" | "default" } {
-  if (tenantId === TENANTS.MC)
-    return { label: "Open to all", color: "success" };
+): string {
+  if (tenantId === TENANTS.MC) return "Open to all NYU";
   if (tenantId === TENANTS.ITP) {
     return identityMatchesProgramMapping(identity, programMapping)
-      ? { label: "Granted", color: "success" }
-      : { label: "Denied", color: "error" };
+      ? "Granted"
+      : "Denied";
   }
-  return { label: "Not checked", color: "default" };
+  return "Not checked";
 }
 
-function CodeChips({ codes }: { codes: string[] }) {
-  if (codes.length === 0) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        —
-      </Typography>
-    );
-  }
-  return (
-    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-      {codes.map((code) => (
-        <Chip
-          key={code}
-          label={code}
-          size="small"
-          variant="outlined"
-          sx={{ fontFamily: "monospace" }}
-        />
-      ))}
-    </Box>
-  );
-}
-
-function MatchCell({ match }: { match?: ProgramMatch }) {
-  if (!match) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        No match — user picks a department
-      </Typography>
-    );
-  }
-  return (
-    <Box>
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {match.program}
-      </Typography>
-      <Typography variant="caption" color="text.secondary">
-        via{" "}
-        <Box component="span" sx={{ fontFamily: "monospace" }}>
-          {match.code}
-        </Box>{" "}
-        (
-        {match.kind === "sys" ? "dept_code / SYS" : "reporting_dept_code / RPT"}
-        )
-      </Typography>
-    </Box>
-  );
-}
-
-function MappingResult({
-  identity,
-  mappings,
-  errors,
-}: {
-  identity: IdentityDeptFields;
-  mappings: ProgramMappings;
-  errors: string[];
-}) {
-  const { sys, rpt } = identityDeptCodes(identity);
-  const tenantIds = Object.keys(mappings).sort();
-
-  return (
-    <Paper variant="outlined" sx={{ mt: 3, p: 2 }}>
-      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-        Mapping result
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        How the app classifies this identity, using each tenant schema&apos;s{" "}
-        <Box component="span" sx={{ fontFamily: "monospace" }}>
-          mappings.program
-        </Box>{" "}
-        codes. Codes come from every identity record the person has.
-      </Typography>
-
-      <Box sx={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 1 }}>
-        <Typography variant="body2" color="text.secondary">
-          SYS codes
-        </Typography>
-        <CodeChips codes={sys} />
-        <Typography variant="body2" color="text.secondary">
-          RPT codes
-        </Typography>
-        <CodeChips codes={rpt} />
-      </Box>
-
-      {errors.map((message) => (
-        <Alert key={message} severity="warning" sx={{ mt: 2 }}>
-          {message}
-        </Alert>
-      ))}
-
-      {tenantIds.length > 0 && (
-        <TableContainer sx={{ mt: 2 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Tenant</TableCell>
-                <TableCell>Tenant access</TableCell>
-                <TableCell>Department pre-fill</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {tenantIds.map((tenantId) => {
-                const access = tenantAccess(
-                  tenantId,
-                  identity,
-                  mappings[tenantId],
-                );
-                return (
-                  <TableRow key={tenantId}>
-                    <TableCell sx={{ fontFamily: "monospace" }}>
-                      {tenantId}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={access.label}
-                        color={access.color}
-                        size="small"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <MatchCell
-                        match={explainIdentityProgramMatch(
-                          mappings[tenantId],
-                          identity,
-                        )}
-                      />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-    </Paper>
-  );
+function describeMatch(match?: ProgramMatch): string {
+  if (!match) return "No match (user picks a department)";
+  const field =
+    match.kind === "sys" ? "dept_code / SYS" : "reporting_dept_code / RPT";
+  return `${match.program}\nvia ${match.code} (${field})`;
 }
 
 function formatValue(value: unknown): string {
@@ -233,13 +98,24 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-function IdentityTable({ data }: { data: IdentityResult }) {
-  const entries = Object.entries(data);
+type Row = { key: string; value: ReactNode; monospace?: boolean };
+
+/** Heading above each result column; identical in both so they top-align. */
+function SectionHeading({ children }: { children: ReactNode }) {
   return (
-    <TableContainer component={Paper} variant="outlined" sx={{ mt: 3 }}>
+    <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
+      {children}
+    </Typography>
+  );
+}
+
+/** Two-column key/value table shared by the raw response and mapping result. */
+function KeyValueTable({ rows }: { rows: Row[] }) {
+  return (
+    <TableContainer component={Paper} variant="outlined">
       <Table size="small">
         <TableBody>
-          {entries.map(([key, value]) => (
+          {rows.map(({ key, value, monospace }) => (
             <TableRow key={key} hover>
               <TableCell
                 sx={{
@@ -255,20 +131,81 @@ function IdentityTable({ data }: { data: IdentityResult }) {
               </TableCell>
               <TableCell
                 sx={{
-                  fontFamily:
-                    typeof value === "object" ? "monospace" : "inherit",
+                  fontFamily: monospace ? "monospace" : "inherit",
                   fontSize: "0.85rem",
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
+                  verticalAlign: "top",
                 }}
               >
-                {formatValue(value)}
+                {value}
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
     </TableContainer>
+  );
+}
+
+function IdentityTable({ data }: { data: IdentityResult }) {
+  return (
+    <KeyValueTable
+      rows={Object.entries(data).map(([key, value]) => ({
+        key,
+        value: formatValue(value),
+        monospace: typeof value === "object" && value !== null,
+      }))}
+    />
+  );
+}
+
+function MappingResult({
+  identity,
+  mappings,
+  errors,
+}: {
+  identity: IdentityDeptFields;
+  mappings: ProgramMappings;
+  errors: string[];
+}) {
+  const { sys, rpt } = identityDeptCodes(identity);
+  const rows: Row[] = [
+    { key: "SYS codes", value: sys.join(", ") || "—", monospace: true },
+    { key: "RPT codes", value: rpt.join(", ") || "—", monospace: true },
+  ];
+  for (const tenantId of Object.keys(mappings).sort()) {
+    rows.push(
+      {
+        key: `${tenantId} access`,
+        value: tenantAccess(tenantId, identity, mappings[tenantId]),
+      },
+      {
+        key: `${tenantId} department`,
+        value: describeMatch(
+          explainIdentityProgramMatch(mappings[tenantId], identity),
+        ),
+      },
+    );
+  }
+
+  return (
+    <>
+      <KeyValueTable rows={rows} />
+      {errors.map((message) => (
+        <Alert key={message} severity="warning" sx={{ mt: 2 }}>
+          {message}
+        </Alert>
+      ))}
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ display: "block", mt: 1 }}
+      >
+        Codes come from every identity record the person has, matched against
+        each tenant schema&apos;s mappings.program.
+      </Typography>
+    </>
   );
 }
 
@@ -390,6 +327,7 @@ export default function NyuIdentityLookup() {
           </Typography>
           <Box
             sx={{
+              mt: 3,
               display: "grid",
               gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" },
               gap: 3,
@@ -397,21 +335,21 @@ export default function NyuIdentityLookup() {
             }}
           >
             <Box>
-              <Typography
-                variant="subtitle1"
-                sx={{ fontWeight: 600, mt: 3, mb: -2 }}
-              >
-                Raw API response
-              </Typography>
+              <SectionHeading>Raw API response</SectionHeading>
               <IdentityTable data={result} />
             </Box>
-            {mappings && (
-              <MappingResult
-                identity={result as IdentityDeptFields}
-                mappings={mappings.mappings}
-                errors={mappings.errors}
-              />
-            )}
+            <Box>
+              <SectionHeading>Mapping result</SectionHeading>
+              {mappings ? (
+                <MappingResult
+                  identity={result as IdentityDeptFields}
+                  mappings={mappings.mappings}
+                  errors={mappings.errors}
+                />
+              ) : (
+                <CircularProgress size={20} />
+              )}
+            </Box>
           </Box>
         </Box>
       )}
