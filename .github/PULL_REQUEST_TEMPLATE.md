@@ -1,32 +1,8 @@
+<!-- For PRs into main: after you open the PR, a bot comments with the test cases to run by hand.
+Tick each one and reply on the PR with a screenshot or video of case 1 passing. Do both before you request review.
+When you request review, a workflow also comments on anything else missing: issue linked, a test changed with the code, Claude's High comments resolved, no conflicts.
+Claude's review decides on its own whether the PR is high-risk and whether it changes the tenant schema; you do not declare either. -->
+
 ## Summary of Changes
 
-<!-- Briefly describe what was changed and why -->
-
-## Schema Changes
-
-<!-- Required for every PR. Pick exactly one. -->
-
-- [ ] No tenant schema changes
-- [ ] Schema changed (describe below)
-
-<!-- If schema changed, list affected tenants and what changed.
-Example:
-- mc: added `showCleaning` flag
-- itp: added new resource (resourceId "999")
--->
-
-## Checklist
-
-- [ ] I linked relevant issue(s) in the Development section
-- [ ] I checked for existing implementations and confirmed there is no duplication
-- [ ] I thoroughly tested this feature locally
-- [ ] I added or updated unit tests (or explained why not in the PR description)
-- [ ] I attached screenshots or a video demonstrating the feature (or explained why not in the PR description)
-- [ ] I reviewed all High and Medium severity comments from Claude's code review, and replied to every High severity comment (a reply is required for High), then marked conversations as resolved
-- [ ] I confirmed my PR passed all unit and end-to-end (E2E) tests
-- [ ] I confirmed there are no conflicts
-- [ ] I requested a code review from at least one other teammate
-
-## Screenshots / Video
-
-<!-- Attach screenshots or a video demonstrating the feature here -->
+<!-- What changed and why. Write "Closes #123" so the issue is linked and the review bot can read it. -->
