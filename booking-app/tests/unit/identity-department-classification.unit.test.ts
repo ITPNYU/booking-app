@@ -6,7 +6,13 @@ import {
   departmentsMatch,
   isItpGroupDepartment,
 } from "@/components/src/utils/departmentUtils";
-import { isItpGroupIdentity } from "@/components/src/utils/tenantUtils";
+import {
+  explainIdentityProgramMatch,
+  identityDeptCodes,
+  identityMatchesCodes,
+  identityMatchesProgramMapping,
+  matchIdentityToProgram,
+} from "@/components/src/utils/nyuIdentityMatch";
 
 /** Real identity record shape for an IMA undergrad (hz3942), PII trimmed. */
 const IMA_UNDERGRAD = {
@@ -19,39 +25,168 @@ const IMA_UNDERGRAD = {
   dept_name: null,
 };
 
-describe("isItpGroupIdentity", () => {
-  it("recognizes an IMA undergrad by dept_code", () => {
-    expect(isItpGroupIdentity(IMA_UNDERGRAD)).toBe(true);
+const ITP_GROUP_CODES = ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"];
+
+describe("identityMatchesCodes", () => {
+  it("recognizes an IMA undergrad by reporting_dept_code", () => {
+    expect(identityMatchesCodes(IMA_UNDERGRAD, ITP_GROUP_CODES)).toBe(true);
   });
 
-  it("is case-insensitive and ignores surrounding whitespace", () => {
-    expect(isItpGroupIdentity({ dept_code: " utimny " })).toBe(true);
+  it("matches on dept_code (SYS) alone", () => {
+    expect(identityMatchesCodes({ dept_code: "TIIMA" }, ITP_GROUP_CODES)).toBe(
+      true,
+    );
   });
 
-  it("does not use reporting_dept_code", () => {
+  it("matches on reporting_dept_code (RPT) alone, even for an unlisted SYS code", () => {
     expect(
-      isItpGroupIdentity({ reporting_dept_code: "I_MEDIA_ARTS_UGP" } as any),
+      identityMatchesCodes(
+        { dept_code: "TS9999", reporting_dept_code: "I_MEDIA_ARTS_LRP" },
+        ITP_GROUP_CODES,
+      ),
+    ).toBe(true);
+  });
+
+  it("matches codes from secondary identity records", () => {
+    expect(
+      identityMatchesCodes(
+        {
+          dept_code: "WS1911",
+          reporting_dept_code: "NYUIT_OPERATIONS",
+          dept_codes: ["WS1911", "UTIMNY"],
+          reporting_dept_codes: ["NYUIT_OPERATIONS", "I_MEDIA_ARTS_UGP"],
+        },
+        ITP_GROUP_CODES,
+      ),
+    ).toBe(true);
+  });
+
+  it("is case-insensitive and ignores surrounding whitespace on both sides", () => {
+    expect(
+      identityMatchesCodes({ reporting_dept_code: " i_media_arts_ugp " }, [
+        " I_Media_Arts_UGP",
+      ]),
+    ).toBe(true);
+  });
+
+  it("returns false for missing identities, codes or unknown departments", () => {
+    expect(identityMatchesCodes(undefined, ITP_GROUP_CODES)).toBe(false);
+    expect(identityMatchesCodes({ dept_code: null }, ITP_GROUP_CODES)).toBe(false);
+    expect(identityMatchesCodes(IMA_UNDERGRAD, [])).toBe(false);
+    expect(identityMatchesCodes(IMA_UNDERGRAD, undefined)).toBe(false);
+    expect(
+      identityMatchesCodes(
+        { dept_code: "UBFIN", reporting_dept_code: "UG_FINANCE" },
+        ITP_GROUP_CODES,
+      ),
     ).toBe(false);
   });
 
-  it("returns false for missing or unknown codes", () => {
-    expect(isItpGroupIdentity(undefined)).toBe(false);
-    expect(isItpGroupIdentity({ dept_code: null })).toBe(false);
-    expect(isItpGroupIdentity({ dept_code: "STERN_FINANCE" })).toBe(false);
+  it("ignores non-string codes in the schema list", () => {
+    expect(identityMatchesCodes(IMA_UNDERGRAD, [null, 3, "UTIMNY"])).toBe(true);
+  });
+});
+
+describe("identityDeptCodes", () => {
+  it("dedupes and normalizes codes, primary record first", () => {
+    expect(
+      identityDeptCodes({
+        dept_code: "utimny",
+        reporting_dept_code: "I_MEDIA_ARTS_UGP",
+        dept_codes: ["WS1911", "UTIMNY", ""],
+        reporting_dept_codes: ["NYUIT_OPERATIONS", null],
+      }),
+    ).toEqual({
+      sys: ["UTIMNY", "WS1911"],
+      rpt: ["I_MEDIA_ARTS_UGP", "NYUIT_OPERATIONS"],
+    });
+  });
+});
+
+describe("matchIdentityToProgram", () => {
+  it("prefers a SYS-code match over an RPT-code match regardless of key order", () => {
+    const mapping = {
+      MPAP: ["MUS_PERF_ARTS"],
+      "Music Tech": ["ED1417"],
+    };
+    expect(
+      matchIdentityToProgram(mapping, {
+        dept_code: "ED1417",
+        reporting_dept_code: "MUS_PERF_ARTS",
+      }),
+    ).toBe("Music Tech");
+  });
+
+  it("returns the schema key as stored, even if it differs from the Department enum", () => {
+    expect(
+      matchIdentityToProgram(
+        { "ITP/ IMA / Low Res": ITP_GROUP_CODES },
+        IMA_UNDERGRAD,
+      ),
+    ).toBe("ITP/ IMA / Low Res");
+  });
+
+  it("skips programs whose codes are not an array", () => {
+    expect(
+      matchIdentityToProgram({ Other: "" as any, ALT: ["ALT"] }, {
+        reporting_dept_code: "ALT",
+      }),
+    ).toBe("ALT");
+  });
+});
+
+describe("explainIdentityProgramMatch", () => {
+  it("reports the program, the matching code and which field it came from", () => {
+    const mapping = { MPAP: ["MUS_PERF_ARTS"], "Music Tech": ["ED1417"] };
+    expect(
+      explainIdentityProgramMatch(mapping, {
+        dept_code: "ed1417",
+        reporting_dept_code: "MUS_PERF_ARTS",
+      }),
+    ).toEqual({ program: "Music Tech", code: "ED1417", kind: "sys" });
+    expect(
+      explainIdentityProgramMatch(mapping, {
+        dept_code: "GEMUSP",
+        reporting_dept_code: "MUS_PERF_ARTS",
+      }),
+    ).toEqual({ program: "MPAP", code: "MUS_PERF_ARTS", kind: "rpt" });
+  });
+
+  it("returns undefined when nothing matches", () => {
+    expect(
+      explainIdentityProgramMatch({ ALT: ["ALT"] }, { dept_code: "UBFIN" }),
+    ).toBeUndefined();
+  });
+});
+
+describe("identityMatchesProgramMapping", () => {
+  it("matches any code across all programs of a tenant", () => {
+    const itpPrograms = { "ITP / IMA / Low Res": ITP_GROUP_CODES };
+    expect(identityMatchesProgramMapping(IMA_UNDERGRAD, itpPrograms)).toBe(true);
+    expect(
+      identityMatchesProgramMapping({ dept_code: "UBFIN" }, itpPrograms),
+    ).toBe(false);
+    expect(identityMatchesProgramMapping(IMA_UNDERGRAD, undefined)).toBe(false);
   });
 });
 
 describe("mapIdentityToDepartment", () => {
   const mcProgramMapping = {
-    [Department.ITP]: ["ITP"],
+    [Department.ITP]: ITP_GROUP_CODES,
     [Department.CDI]: ["CDI_CODE"],
     [Department.MARL]: ["MARL_REPORTING"],
   };
 
-  it("maps an IMA undergrad to ITP / IMA / Low Res even when the mapping lacks their codes", () => {
+  it("maps an IMA undergrad to ITP / IMA / Low Res", () => {
     expect(mapIdentityToDepartment(mcProgramMapping, IMA_UNDERGRAD)).toBe(
       Department.ITP,
     );
+  });
+
+  it("does not map an IMA undergrad when the mapping lacks their codes", () => {
+    expect(
+      mapIdentityToDepartment({ [Department.ITP]: ["ITP"] }, IMA_UNDERGRAD),
+    ).toBeUndefined();
   });
 
   it("does not pick ITP / IMA / Low Res when the tenant does not offer it", () => {

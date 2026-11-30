@@ -466,6 +466,10 @@ export interface UserApiData {
   reporting_dept_code?: string;
   reporting_dept_name?: string;
   dept_code?: string;
+  /** SYS dept codes from every identity record the person has. */
+  dept_codes?: string[];
+  /** RPT dept codes from every identity record the person has. */
+  reporting_dept_codes?: string[];
   affiliation?: string;
   preferred_last_name?: string;
   affiliation_sub_type?: string;

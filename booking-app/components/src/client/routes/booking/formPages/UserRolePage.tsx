@@ -12,7 +12,7 @@ import {
   Role,
   UserApiData,
 } from "../../../../types";
-import { isItpGroupIdentity } from "../../../../utils/tenantUtils";
+import { matchIdentityToProgram } from "../../../../utils/nyuIdentityMatch";
 import { useAuth } from "../../components/AuthProvider";
 import { DatabaseContext } from "../../components/Provider";
 import { BookingContext } from "../bookingProvider";
@@ -57,39 +57,18 @@ export const mapAffiliationToRole = (
 };
 
 /**
- * Department to pre-select from an NYU Identity record. ITP / IMA / Low Res is
- * decided by `ITP_DEPT_CODES` (same check as ITP tenant access); other
- * departments come from the tenant's program mapping, matched on either code
- * field. Returns undefined when nothing matches so the user picks one.
+ * Department to pre-select from an NYU Identity record, using the tenant's
+ * program mapping (the same codes that decide ITP tenant access). Returns the
+ * schema's program key, or undefined when nothing matches so the user picks.
  */
 export const mapIdentityToDepartment = (
   programMapping: Record<string, string[]>,
-  identity?: Pick<UserApiData, "dept_code" | "reporting_dept_code">,
-): Department | undefined => {
-  if (!identity) return undefined;
-
-  if (isItpGroupIdentity(identity) && Department.ITP in programMapping) {
-    return Department.ITP;
-  }
-
-  const identityCodes = [identity.dept_code, identity.reporting_dept_code]
-    .map((code) => code?.trim().toUpperCase())
-    .filter((code): code is string => !!code);
-  if (identityCodes.length === 0) return undefined;
-
-  for (const [dept, codes] of Object.entries(programMapping)) {
-    if (!Array.isArray(codes)) continue;
-    if (
-      codes.some((code) =>
-        identityCodes.includes(String(code).trim().toUpperCase()),
-      )
-    ) {
-      return dept as Department;
-    }
-  }
-
-  return undefined;
-};
+  identity?: Pick<
+    UserApiData,
+    "dept_code" | "reporting_dept_code" | "dept_codes" | "reporting_dept_codes"
+  >,
+): Department | undefined =>
+  matchIdentityToProgram(programMapping, identity) as Department | undefined;
 
 interface Props {
   calendarEventId?: string;

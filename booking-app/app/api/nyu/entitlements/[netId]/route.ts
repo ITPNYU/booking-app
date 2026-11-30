@@ -1,19 +1,34 @@
 import { UserApiData } from "@/components/src/types";
 import { TENANTS, TenantValue } from "@/components/src/constants/tenants";
-import { isItpGroupIdentity } from "@/components/src/utils/tenantUtils";
+import { identityMatchesProgramMapping } from "@/components/src/utils/nyuIdentityMatch";
+import { getCachedTenantSchema } from "@/lib/tenant/getCachedTenantSchema";
 import { shouldBypassAuth } from "@/lib/utils/testEnvironment";
 import { auth } from "@/lib/auth";
 import { fetchNYUIdentity } from "@/lib/server/nyuIdentity";
 import { NextRequest, NextResponse } from "next/server";
 
-function getEntitledTenants(userData: UserApiData): TenantValue[] {
+/**
+ * ITP tenant access is granted when the identity matches any department code
+ * in the ITP tenant schema's `mappings.program` (the same codes the booking
+ * form uses to pre-fill the department). `complete` is false when the ITP
+ * schema could not be loaded, so the caller does not cache a denial.
+ */
+async function getEntitledTenants(
+  userData: UserApiData,
+): Promise<{ tenants: TenantValue[]; complete: boolean }> {
   const tenants: TenantValue[] = [TENANTS.MC];
 
-  if (isItpGroupIdentity(userData)) {
+  const itpSchema = await getCachedTenantSchema(TENANTS.ITP);
+  if (!itpSchema) {
+    console.error("Entitlements: ITP tenant schema unavailable");
+    return { tenants, complete: false };
+  }
+
+  if (identityMatchesProgramMapping(userData, itpSchema.mappings?.program)) {
     tenants.push(TENANTS.ITP);
   }
 
-  return tenants;
+  return { tenants, complete: true };
 }
 
 export async function GET(
@@ -46,12 +61,16 @@ export async function GET(
       return fallback;
     }
 
-    const entitledTenants = getEntitledTenants(userData as UserApiData);
+    const { tenants: entitledTenants, complete } = await getEntitledTenants(
+      userData as UserApiData,
+    );
 
     const res = NextResponse.json({ entitledTenants });
     res.headers.set(
       "Cache-Control",
-      "private, max-age=604800, stale-while-revalidate=604800",
+      complete
+        ? "private, max-age=604800, stale-while-revalidate=604800"
+        : "private, no-store",
     );
     return res;
   } catch (error) {
