@@ -43,8 +43,7 @@ const mockShouldBypassAuth = vi.mocked(shouldBypassAuth);
 const createRequest = (headers: Record<string, string> = {}) =>
   ({ headers: new Headers(headers) }) as any;
 
-const createParams = (netId: string) =>
-  Promise.resolve({ netId });
+const createParams = (netId: string) => Promise.resolve({ netId });
 
 const parseJson = async (response: Response) => {
   const data = await response.json();
@@ -71,7 +70,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
     it("returns 401 when no session exists", async () => {
       mockAuth.mockResolvedValue(null);
 
-      const response = await GET(createRequest(), { params: createParams("hz1234") });
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(401);
@@ -81,7 +82,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
     it("returns 401 when session has no email", async () => {
       mockAuth.mockResolvedValue({ user: { email: null } });
 
-      const response = await GET(createRequest(), { params: createParams("hz1234") });
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(401);
@@ -91,7 +94,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
     it("returns 401 when the session email is not an @nyu.edu address", async () => {
       mockAuth.mockResolvedValue({ user: { email: "intruder@example.com" } });
 
-      const response = await GET(createRequest(), { params: createParams("hz1234") });
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(401);
@@ -101,10 +106,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
     it("returns 403 when the session belongs to a different user", async () => {
       mockAuth.mockResolvedValue({ user: { email: "other@nyu.edu" } });
 
-      const response = await GET(
-        createRequest(),
-        { params: createParams("hz1234") },
-      );
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(403);
@@ -117,10 +121,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
         reporting_dept_code: "I_MEDIA_ARTS_UGP",
       });
 
-      const response = await GET(
-        createRequest(),
-        { params: createParams("hz1234") },
-      );
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(200);
@@ -132,7 +135,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
     it("falls back to mc-only when fetchNYUIdentity returns null", async () => {
       mockFetchNYUIdentity.mockResolvedValue(null);
 
-      const response = await GET(createRequest(), { params: createParams("hz1234") });
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(200);
@@ -142,7 +147,9 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
     it("falls back to mc-only when fetchNYUIdentity throws an unexpected error", async () => {
       mockFetchNYUIdentity.mockRejectedValue(new Error("network error"));
 
-      const response = await GET(createRequest(), { params: createParams("hz1234") });
+      const response = await GET(createRequest(), {
+        params: createParams("hz1234"),
+      });
       const result = await parseJson(response);
 
       expect(result.status).toBe(200);
@@ -262,6 +269,18 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
       ["empty", { mappings: { program: {} } }],
       ["missing", { mappings: {} }],
       ["code-less", { mappings: { program: { "ITP / IMA / Low Res": [] } } }],
+      [
+        "missing the ITP program but listing others",
+        { mappings: { program: { ALT: ["ALT"] } } },
+      ],
+      [
+        "empty for the ITP program but listing others",
+        {
+          mappings: {
+            program: { "ITP / IMA / Low Res": [], ALT: ["ALT"] },
+          },
+        },
+      ],
     ])(
       "returns mc only, uncached, when the ITP program mapping is %s",
       async (_label, schema) => {
@@ -274,11 +293,42 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
         const result = await parseJson(response);
 
         expect(result.data.entitledTenants).toEqual(["mc"]);
-        expect(response.headers.get("Cache-Control")).toBe(
-          "private, no-store",
-        );
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
       },
     );
+
+    it("does not grant itp from other programs in the ITP schema", async () => {
+      mockGetCachedTenantSchema.mockResolvedValue({
+        mappings: {
+          program: {
+            "ITP / IMA / Low Res": ["ITP"],
+            ALT: ["ALT"],
+          },
+        },
+      });
+      mockFetchNYUIdentity.mockResolvedValue({ reporting_dept_code: "ALT" });
+
+      const result = await parseJson(
+        await GET(createRequest(), { params: createParams("al1234") }),
+      );
+
+      expect(result.data.entitledTenants).toEqual(["mc"]);
+    });
+
+    it("finds the ITP program despite spacing differences in its key", async () => {
+      mockGetCachedTenantSchema.mockResolvedValue({
+        mappings: { program: { "ITP/ IMA / Low Res": ["I_MEDIA_ARTS_UGP"] } },
+      });
+      mockFetchNYUIdentity.mockResolvedValue({
+        reporting_dept_code: "I_MEDIA_ARTS_UGP",
+      });
+
+      const result = await parseJson(
+        await GET(createRequest(), { params: createParams("hz3942") }),
+      );
+
+      expect(result.data.entitledTenants).toContain("itp");
+    });
 
     it("caches a real denial when the ITP mapping is configured", async () => {
       mockFetchNYUIdentity.mockResolvedValue({ dept_code: "UBFIN" });

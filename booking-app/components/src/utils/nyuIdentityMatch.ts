@@ -16,6 +16,8 @@
  * still recognized by their program.
  */
 
+import { Department } from "../types";
+
 export type IdentityDeptFields = {
   dept_code?: string | null;
   reporting_dept_code?: string | null;
@@ -108,19 +110,34 @@ export const matchIdentityToProgram = (
 ): string | undefined =>
   explainIdentityProgramMatch(programMapping, identity)?.program;
 
-/** Every department code listed in a program mapping. */
-export const allProgramCodes = (
-  programMapping: Record<string, unknown> | null | undefined,
-): unknown[] =>
-  Object.values(programMapping ?? {}).flatMap((codes) =>
-    Array.isArray(codes) ? codes : [],
-  );
+/**
+ * Program names compare without case or whitespace, so a schema key saved as
+ * "ITP/ IMA / Low Res" still counts as "ITP / IMA / Low Res".
+ */
+const programNameKey = (name: string) => name.toLowerCase().replace(/\s+/g, "");
 
 /**
- * Whether an identity may use a gated tenant: it matches any code in that
- * tenant's `mappings.program`. Used by the entitlements API (ITP access).
+ * Normalized codes of one program in a mapping (matched by name as above), or
+ * an empty list when the program is missing or lists no codes.
  */
-export const identityMatchesProgramMapping = (
-  identity: IdentityDeptFields | null | undefined,
+export function programCodes(
   programMapping: Record<string, unknown> | null | undefined,
-): boolean => identityMatchesCodes(identity, allProgramCodes(programMapping));
+  programName: string,
+): string[] {
+  const entry = Object.entries(programMapping ?? {}).find(
+    ([name]) => programNameKey(name) === programNameKey(programName),
+  );
+  return entry && Array.isArray(entry[1]) ? uniqueCodes(entry[1]) : [];
+}
+
+/** The program in the ITP tenant schema whose codes grant ITP tenant access. */
+export const ITP_ACCESS_PROGRAM: string = Department.ITP;
+
+/**
+ * Codes that grant ITP tenant access: only the ITP / IMA / Low Res program of
+ * the ITP tenant schema, never other programs listed there. An empty result
+ * means ITP access is not configured (callers must not treat it as a denial).
+ */
+export const itpAccessCodes = (
+  programMapping: Record<string, unknown> | null | undefined,
+): string[] => programCodes(programMapping, ITP_ACCESS_PROGRAM);

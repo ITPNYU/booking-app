@@ -1,8 +1,9 @@
 import { UserApiData } from "@/components/src/types";
 import { TENANTS, TenantValue } from "@/components/src/constants/tenants";
 import {
-  allProgramCodes,
-  identityMatchesProgramMapping,
+  ITP_ACCESS_PROGRAM,
+  identityMatchesCodes,
+  itpAccessCodes,
 } from "@/components/src/utils/nyuIdentityMatch";
 import { getCachedTenantSchema } from "@/lib/tenant/getCachedTenantSchema";
 import { shouldBypassAuth } from "@/lib/utils/testEnvironment";
@@ -11,11 +12,11 @@ import { fetchNYUIdentity } from "@/lib/server/nyuIdentity";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * ITP tenant access is granted when the identity matches any department code
- * in the ITP tenant schema's `mappings.program` (the same codes the booking
- * form uses to pre-fill the department). `complete` is false when the ITP
- * schema could not be loaded or lists no codes, so the caller does not cache
- * a denial caused by missing configuration.
+ * ITP tenant access is granted when the identity matches a code in the ITP
+ * tenant schema's "ITP / IMA / Low Res" program (`mappings.program`). Other
+ * programs in that schema never grant access. `complete` is false when the
+ * schema could not be loaded or that program lists no codes, so the caller
+ * does not cache a denial caused by missing configuration.
  */
 async function getEntitledTenants(
   userData: UserApiData,
@@ -28,16 +29,16 @@ async function getEntitledTenants(
     return { tenants, complete: false };
   }
 
-  const itpPrograms = itpSchema.mappings?.program;
-  if (allProgramCodes(itpPrograms).length === 0) {
+  const itpCodes = itpAccessCodes(itpSchema.mappings?.program);
+  if (itpCodes.length === 0) {
     console.error(
-      "Entitlements: ITP tenant schema has no mappings.program codes; " +
-        "nobody can be granted ITP access until it is configured",
+      `Entitlements: ITP tenant schema has no codes for the "${ITP_ACCESS_PROGRAM}" ` +
+        "program in mappings.program; nobody can be granted ITP access until it is configured",
     );
     return { tenants, complete: false };
   }
 
-  if (identityMatchesProgramMapping(userData, itpPrograms)) {
+  if (identityMatchesCodes(userData, itpCodes)) {
     tenants.push(TENANTS.ITP);
   }
 

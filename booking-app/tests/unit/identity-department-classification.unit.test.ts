@@ -10,7 +10,8 @@ import {
   explainIdentityProgramMatch,
   identityDeptCodes,
   identityMatchesCodes,
-  identityMatchesProgramMapping,
+  itpAccessCodes,
+  programCodes,
   matchIdentityToProgram,
 } from "@/components/src/utils/nyuIdentityMatch";
 
@@ -25,7 +26,12 @@ const IMA_UNDERGRAD = {
   dept_name: null,
 };
 
-const ITP_GROUP_CODES = ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"];
+const ITP_GROUP_CODES = [
+  "ITP",
+  "I_MEDIA_ARTS_UGP",
+  "I_MEDIA_ARTS_LRP",
+  "TIIMA",
+];
 
 describe("identityMatchesCodes", () => {
   it("recognizes an IMA undergrad by reporting_dept_code", () => {
@@ -71,7 +77,9 @@ describe("identityMatchesCodes", () => {
 
   it("returns false for missing identities, codes or unknown departments", () => {
     expect(identityMatchesCodes(undefined, ITP_GROUP_CODES)).toBe(false);
-    expect(identityMatchesCodes({ dept_code: null }, ITP_GROUP_CODES)).toBe(false);
+    expect(identityMatchesCodes({ dept_code: null }, ITP_GROUP_CODES)).toBe(
+      false,
+    );
     expect(identityMatchesCodes(IMA_UNDERGRAD, [])).toBe(false);
     expect(identityMatchesCodes(IMA_UNDERGRAD, undefined)).toBe(false);
     expect(
@@ -128,9 +136,12 @@ describe("matchIdentityToProgram", () => {
 
   it("skips programs whose codes are not an array", () => {
     expect(
-      matchIdentityToProgram({ Other: "" as any, ALT: ["ALT"] }, {
-        reporting_dept_code: "ALT",
-      }),
+      matchIdentityToProgram(
+        { Other: "" as any, ALT: ["ALT"] },
+        {
+          reporting_dept_code: "ALT",
+        },
+      ),
     ).toBe("ALT");
   });
 });
@@ -159,14 +170,36 @@ describe("explainIdentityProgramMatch", () => {
   });
 });
 
-describe("identityMatchesProgramMapping", () => {
-  it("matches any code across all programs of a tenant", () => {
-    const itpPrograms = { "ITP / IMA / Low Res": ITP_GROUP_CODES };
-    expect(identityMatchesProgramMapping(IMA_UNDERGRAD, itpPrograms)).toBe(true);
+describe("programCodes", () => {
+  it("finds a program by name ignoring case and whitespace", () => {
     expect(
-      identityMatchesProgramMapping({ dept_code: "UBFIN" }, itpPrograms),
-    ).toBe(false);
-    expect(identityMatchesProgramMapping(IMA_UNDERGRAD, undefined)).toBe(false);
+      programCodes(
+        { "ITP/ IMA / Low Res": ["itp", " TIIMA "] },
+        "ITP / IMA / Low Res",
+      ),
+    ).toEqual(["ITP", "TIIMA"]);
+  });
+
+  it("returns an empty list for a missing or code-less program", () => {
+    expect(programCodes({ ALT: ["ALT"] }, "MPAP")).toEqual([]);
+    expect(programCodes({ MPAP: [] }, "MPAP")).toEqual([]);
+    expect(programCodes({ MPAP: "" as any }, "MPAP")).toEqual([]);
+    expect(programCodes(undefined, "MPAP")).toEqual([]);
+  });
+});
+
+describe("itpAccessCodes", () => {
+  it("uses only the ITP / IMA / Low Res program", () => {
+    expect(
+      itpAccessCodes({
+        "ITP / IMA / Low Res": ITP_GROUP_CODES,
+        ALT: ["ALT"],
+      }),
+    ).toEqual(ITP_GROUP_CODES);
+  });
+
+  it("is empty when the ITP program is missing, even if others have codes", () => {
+    expect(itpAccessCodes({ ALT: ["ALT"], Provost: ["PROVOST"] })).toEqual([]);
   });
 });
 
@@ -191,7 +224,10 @@ describe("mapIdentityToDepartment", () => {
 
   it("does not pick ITP / IMA / Low Res when the tenant does not offer it", () => {
     expect(
-      mapIdentityToDepartment({ [Department.CDI]: ["CDI_CODE"] }, IMA_UNDERGRAD),
+      mapIdentityToDepartment(
+        { [Department.CDI]: ["CDI_CODE"] },
+        IMA_UNDERGRAD,
+      ),
     ).toBeUndefined();
   });
 
@@ -220,22 +256,30 @@ describe("mapIdentityToDepartment", () => {
   });
 
   it("returns undefined for a missing identity or missing codes", () => {
-    expect(mapIdentityToDepartment(mcProgramMapping, undefined)).toBeUndefined();
+    expect(
+      mapIdentityToDepartment(mcProgramMapping, undefined),
+    ).toBeUndefined();
     expect(mapIdentityToDepartment(mcProgramMapping, {})).toBeUndefined();
   });
 
   it("returns undefined for an empty program mapping", () => {
-    expect(mapIdentityToDepartment({}, { dept_code: "CDI_CODE" })).toBeUndefined();
+    expect(
+      mapIdentityToDepartment({}, { dept_code: "CDI_CODE" }),
+    ).toBeUndefined();
   });
 });
 
 describe("isItpGroupDepartment", () => {
-  it.each(["ITP", "ima", "Low Res", "low-res", "ITP / IMA / Low Res", "Interactive Media Arts UG Program"])(
-    "treats %s as ITP group",
-    (dept) => {
-      expect(isItpGroupDepartment(dept)).toBe(true);
-    },
-  );
+  it.each([
+    "ITP",
+    "ima",
+    "Low Res",
+    "low-res",
+    "ITP / IMA / Low Res",
+    "Interactive Media Arts UG Program",
+  ])("treats %s as ITP group", (dept) => {
+    expect(isItpGroupDepartment(dept)).toBe(true);
+  });
 
   it.each(["CDI", "Imaging Sciences", "Other", "", null, undefined])(
     "does not treat %s as ITP group",

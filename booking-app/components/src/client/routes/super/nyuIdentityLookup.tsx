@@ -22,7 +22,9 @@ import { TENANTS } from "../../../constants/tenants";
 import {
   explainIdentityProgramMatch,
   identityDeptCodes,
-  identityMatchesProgramMapping,
+  identityMatchesCodes,
+  itpAccessCodes,
+  ITP_ACCESS_PROGRAM,
   type IdentityDeptFields,
   type ProgramMatch,
 } from "../../../utils/nyuIdentityMatch";
@@ -78,9 +80,11 @@ function tenantAccess(
 ): string {
   if (tenantId === TENANTS.MC) return "Open to all NYU";
   if (tenantId === TENANTS.ITP) {
-    return identityMatchesProgramMapping(identity, programMapping)
-      ? "Granted"
-      : "Denied";
+    const codes = itpAccessCodes(programMapping);
+    if (codes.length === 0) {
+      return `Not configured ("${ITP_ACCESS_PROGRAM}" has no codes)`;
+    }
+    return identityMatchesCodes(identity, codes) ? "Granted" : "Denied";
   }
   return "Not checked";
 }
