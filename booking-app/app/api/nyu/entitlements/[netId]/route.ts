@@ -1,6 +1,9 @@
 import { UserApiData } from "@/components/src/types";
 import { TENANTS, TenantValue } from "@/components/src/constants/tenants";
-import { identityMatchesProgramMapping } from "@/components/src/utils/nyuIdentityMatch";
+import {
+  allProgramCodes,
+  identityMatchesProgramMapping,
+} from "@/components/src/utils/nyuIdentityMatch";
 import { getCachedTenantSchema } from "@/lib/tenant/getCachedTenantSchema";
 import { shouldBypassAuth } from "@/lib/utils/testEnvironment";
 import { auth } from "@/lib/auth";
@@ -11,7 +14,8 @@ import { NextRequest, NextResponse } from "next/server";
  * ITP tenant access is granted when the identity matches any department code
  * in the ITP tenant schema's `mappings.program` (the same codes the booking
  * form uses to pre-fill the department). `complete` is false when the ITP
- * schema could not be loaded, so the caller does not cache a denial.
+ * schema could not be loaded or lists no codes, so the caller does not cache
+ * a denial caused by missing configuration.
  */
 async function getEntitledTenants(
   userData: UserApiData,
@@ -24,7 +28,16 @@ async function getEntitledTenants(
     return { tenants, complete: false };
   }
 
-  if (identityMatchesProgramMapping(userData, itpSchema.mappings?.program)) {
+  const itpPrograms = itpSchema.mappings?.program;
+  if (allProgramCodes(itpPrograms).length === 0) {
+    console.error(
+      "Entitlements: ITP tenant schema has no mappings.program codes; " +
+        "nobody can be granted ITP access until it is configured",
+    );
+    return { tenants, complete: false };
+  }
+
+  if (identityMatchesProgramMapping(userData, itpPrograms)) {
     tenants.push(TENANTS.ITP);
   }
 

@@ -258,6 +258,38 @@ describe("GET /api/nyu/entitlements/[netId]", () => {
       expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     });
 
+    it.each([
+      ["empty", { mappings: { program: {} } }],
+      ["missing", { mappings: {} }],
+      ["code-less", { mappings: { program: { "ITP / IMA / Low Res": [] } } }],
+    ])(
+      "returns mc only, uncached, when the ITP program mapping is %s",
+      async (_label, schema) => {
+        mockGetCachedTenantSchema.mockResolvedValue(schema);
+        mockFetchNYUIdentity.mockResolvedValue({ reporting_dept_code: "ITP" });
+
+        const response = await GET(createRequest(), {
+          params: createParams("ab1234"),
+        });
+        const result = await parseJson(response);
+
+        expect(result.data.entitledTenants).toEqual(["mc"]);
+        expect(response.headers.get("Cache-Control")).toBe(
+          "private, no-store",
+        );
+      },
+    );
+
+    it("caches a real denial when the ITP mapping is configured", async () => {
+      mockFetchNYUIdentity.mockResolvedValue({ dept_code: "UBFIN" });
+
+      const response = await GET(createRequest(), {
+        params: createParams("kl1234"),
+      });
+
+      expect(response.headers.get("Cache-Control")).toContain("max-age=604800");
+    });
+
     it("returns only mc when dept_code does not match a known ITP code", async () => {
       mockFetchNYUIdentity.mockResolvedValue({ dept_code: "STERN_FINANCE" });
 
