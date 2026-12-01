@@ -13,6 +13,7 @@ import PolicySettings from "./PolicySettings";
 import SafetyTrainedUsers from "./SafetyTraining";
 import SyncCalendars from "./SyncCalendars";
 import { PreBannedUsers } from "./PreBan";
+import BookingContentSettings from "./BookingContentSettings";
 import SiteBannerSettings from "./SiteBannerSettings";
 
 const tabs = [
@@ -25,6 +26,7 @@ const tabs = [
   { label: "Ban", id: "ban" },
   { label: "Booking Types", id: "bookingTypes" },
   { label: "Policy Settings", id: "policy" },
+  { label: "Booking content", id: "bookingContent" },
   { label: "Export", id: "export" },
   { label: "Sync Calendars", id: "syncCalendars" },
   { label: "Site banner", id: "siteBanner" },
@@ -62,6 +64,7 @@ export default function Settings() {
         {tab === "departments" && <Departments />}
         {tab === "bookingTypes" && <BookingTypes />}
         {tab === "policy" && <PolicySettings />}
+        {tab === "bookingContent" && <BookingContentSettings />}
         {tab === "export" && <ExportDatabase />}
         {tab === "syncCalendars" && <SyncCalendars />}
         {tab === "siteBanner" && <SiteBannerSettings />}
