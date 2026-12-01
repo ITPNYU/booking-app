@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  serverGetDocumentById,
-  serverSaveDataToFirestoreWithId,
-} from "@/lib/firebase/server/adminDb";
+import { serverGetDocumentById } from "@/lib/firebase/server/adminDb";
 import { TableNames } from "@/components/src/policy";
 import { applyEnvironmentCalendarIds } from "@/lib/utils/calendarEnvironment";
 import { coerceTenantSchema } from "@/lib/tenant/coerceTenantSchema";
@@ -13,51 +10,13 @@ import { requireSuperAdmin } from "@/lib/api/requireSuperAdmin";
 import { validateTenantDocument } from "@/lib/tenant/validateTenantSchema";
 import { TEMPLATE_SCHEMA_ID } from "@/lib/tenant/resourceDefault";
 import { isCreatableTenantSlug } from "@/lib/tenant/tenantSlug";
-
-async function writeSchemaDocument(
-  tenant: string,
-  document: Record<string, unknown>,
-): Promise<boolean> {
-  const existingSchema = await serverGetDocumentById(
-    TableNames.TENANT_SCHEMA,
-    tenant,
-  );
-
-  let backupCreated = false;
-  if (existingSchema) {
-    await backupSchemaDocument(tenant, existingSchema, "edit");
-    backupCreated = true;
-  }
-
-  await serverSaveDataToFirestoreWithId(
-    TableNames.TENANT_SCHEMA,
-    tenant,
-    document,
-  );
-
-  return backupCreated;
-}
+import {
+  backupTenantSchemaDocument,
+  writeTenantSchemaDocument,
+} from "@/lib/tenant/persistTenantSchema";
 
 function templateGone(): NextResponse {
   return NextResponse.json({ error: "Not found" }, { status: 404 });
-}
-
-async function backupSchemaDocument(
-  tenant: string,
-  existingSchema: Record<string, unknown>,
-  reason: "edit" | "delete",
-): Promise<void> {
-  const db = admin.firestore();
-  const timestamp = new Date()
-    .toISOString()
-    .replace(/[:.]/g, "-")
-    .replace("T", "_")
-    .replace("Z", "");
-  const backupDocId = `${tenant}-backup-ui-${reason}-${timestamp}`;
-  await db
-    .collection("tenantSchemaBackup")
-    .doc(backupDocId)
-    .set(existingSchema as FirebaseFirestore.DocumentData, { merge: false });
 }
 
 export async function GET(
@@ -190,7 +149,7 @@ export async function PUT(
       );
     }
 
-    const backupCreated = await writeSchemaDocument(tenant, newSchema);
+    const backupCreated = await writeTenantSchemaDocument(tenant, newSchema);
 
     return NextResponse.json({ success: true, backupCreated });
   } catch (error) {
@@ -229,7 +188,7 @@ export async function DELETE(
       );
     }
 
-    await backupSchemaDocument(tenant, existing, "delete");
+    await backupTenantSchemaDocument(tenant, existing, "delete");
     await admin.firestore().collection(TableNames.TENANT_SCHEMA).doc(tenant).delete();
     return NextResponse.json({ success: true, backupCreated: true });
   } catch (error) {
