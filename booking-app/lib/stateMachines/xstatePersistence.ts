@@ -498,25 +498,22 @@ export async function restoreXStateFromFirestore(
 
     // Create actor with updated snapshot with error handling
     let restoredActor;
+    let replacedSnapshot = false;
     try {
       restoredActor = createActor(machine, {
         snapshot: updatedSnapshot,
       });
     } catch (error) {
+      replacedSnapshot = true;
       console.error(
-        `🚨 ERROR CREATING XSTATE ACTOR [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
+        `🚨 STORED APPROVAL FLOW DOES NOT MATCH THIS BOOKING [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
         {
           calendarEventId,
+          machineId: machine.id,
           error: error.message,
           snapshotValue: updatedSnapshot?.value,
           hasContext: !!updatedSnapshot?.context,
         },
-      );
-
-      // If snapshot restoration fails, create new XState data
-      console.log(
-        `🔄 FALLING BACK TO NEW XSTATE DATA CREATION [${tenant?.toUpperCase()}]:`,
-        { calendarEventId },
       );
 
       const newXStateData = await createXStateDataFromBookingStatus(
@@ -531,11 +528,14 @@ export async function restoreXStateFromFirestore(
     }
 
     console.log(
-      `✅ XSTATE ACTOR RESTORED [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
+      replacedSnapshot
+        ? `⚠️ BOOKING SNAPSHOT REPLACED [${tenant?.toUpperCase() || "UNKNOWN"}]`
+        : `✅ XSTATE ACTOR RESTORED [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
       {
         calendarEventId,
         machineId: xstateData.machineId,
-        restoredSuccessfully: true,
+        restoredSuccessfully: !replacedSnapshot,
+        replacedSnapshot,
         contextUpdated: isMediaCommons(tenant),
       },
     );
