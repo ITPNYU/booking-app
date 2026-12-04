@@ -45,7 +45,10 @@ import {
   insertEvent,
   updateCalendarEvent,
 } from "@/components/src/server/calendars";
-import { _resetBookingsCacheForTesting } from "@/lib/bookingsCache";
+import {
+  _resetBookingsCacheForTesting,
+  CALENDAR_BOOKING_FIELDS,
+} from "@/lib/bookingsCache";
 import { _resetCalendarEventsCacheForTesting } from "@/lib/calendarEventsCache";
 import { serverFetchAllDataFromCollection } from "@/lib/firebase/server/adminDb";
 import { getCalendarClient } from "@/lib/googleClient";
@@ -178,6 +181,8 @@ describe("/api/calendarEvents", () => {
         TableNames.BOOKING,
         [],
         "tenant-one",
+        undefined,
+        CALENDAR_BOOKING_FIELDS,
       );
     });
 
@@ -649,6 +654,15 @@ describe("/api/calendarEvents", () => {
       const res1 = await GET(makeGETRequest("cal-1", tenantA));
       expect(res1.status).toBe(200);
       expect(mockServerFetchAllDataFromCollection).toHaveBeenCalledTimes(1);
+      // The scan covers every booking in the tenant, so it must stay a field
+      // projection: whole documents carry the full XState snapshot.
+      expect(mockServerFetchAllDataFromCollection).toHaveBeenCalledWith(
+        expect.anything(),
+        [],
+        tenantA,
+        undefined,
+        CALENDAR_BOOKING_FIELDS,
+      );
 
       // Re-stub the calendar client for the second call (it is NOT cached)
       stubCalendarClient([
@@ -708,6 +722,8 @@ describe("/api/calendarEvents", () => {
         TableNames.BOOKING,
         [],
         tenantA,
+        undefined,
+        CALENDAR_BOOKING_FIELDS,
       );
 
       // Re-stub for tenant B
@@ -736,6 +752,8 @@ describe("/api/calendarEvents", () => {
         TableNames.BOOKING,
         [],
         tenantB,
+        undefined,
+        CALENDAR_BOOKING_FIELDS,
       );
 
       // Verify the response actually contains tenant B's booking data
@@ -867,12 +885,16 @@ describe("/api/calendarEvents", () => {
         TableNames.BOOKING,
         [],
         tenantA,
+        undefined,
+        CALENDAR_BOOKING_FIELDS,
       );
       expect(mockServerFetchAllDataFromCollection).toHaveBeenNthCalledWith(
         2,
         TableNames.BOOKING,
         [],
         tenantB,
+        undefined,
+        CALENDAR_BOOKING_FIELDS,
       );
 
       // Verify tenant B got its own data
