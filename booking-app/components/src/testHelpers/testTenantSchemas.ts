@@ -24,7 +24,7 @@ const baseMediaCommonsSchema: SchemaContextType = {
   policy: "<p>Mock policy content for automated tests.</p>",
   mappings: {
     program: {
-      "ITP / IMA / Low Res": ["ITP"],
+      "ITP / IMA / Low Res": ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"],
       "General Department": ["GENERAL"],
     },
     role: {

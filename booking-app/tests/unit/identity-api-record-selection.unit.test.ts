@@ -1,4 +1,7 @@
-import { selectIdentityRecord } from "@/lib/utils/identityRecord";
+import {
+  buildIdentityRecord,
+  selectIdentityRecord,
+} from "@/lib/utils/identityRecord";
 import { mapAffiliationToRole } from "@/components/src/client/routes/booking/formPages/UserRolePage";
 import { Role } from "@/components/src/types";
 
@@ -165,5 +168,46 @@ describe("mapAffiliationToRole", () => {
 
   it("returns undefined for undefined input", () => {
     expect(mapAffiliationToRole(roleMapping, undefined)).toBeUndefined();
+  });
+});
+
+describe("buildIdentityRecord", () => {
+  it("keeps the selected record and collects dept codes from every record", () => {
+    const data = [
+      {
+        affiliation: "employee",
+        affiliation_number: "1",
+        dept_code: "WS1911",
+        reporting_dept_code: "NYUIT_OPERATIONS",
+      },
+      {
+        affiliation: "student",
+        affiliation_number: "2",
+        dept_code: " UTIMNY ",
+        reporting_dept_code: "I_MEDIA_ARTS_UGP",
+      },
+      { affiliation: "affiliate", affiliation_number: "3", dept_code: null },
+    ];
+    expect(buildIdentityRecord(data)).toEqual({
+      ...data[0],
+      dept_codes: ["WS1911", "UTIMNY"],
+      reporting_dept_codes: ["NYUIT_OPERATIONS", "I_MEDIA_ARTS_UGP"],
+    });
+  });
+
+  it("handles a single-object response", () => {
+    expect(
+      buildIdentityRecord({ dept_code: "TIIMA", reporting_dept_code: "TSOA_SCHL" }),
+    ).toEqual({
+      dept_code: "TIIMA",
+      reporting_dept_code: "TSOA_SCHL",
+      dept_codes: ["TIIMA"],
+      reporting_dept_codes: ["TSOA_SCHL"],
+    });
+  });
+
+  it("returns null when there is no record", () => {
+    expect(buildIdentityRecord([])).toBeNull();
+    expect(buildIdentityRecord(null)).toBeNull();
   });
 });

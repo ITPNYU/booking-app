@@ -1,6 +1,6 @@
 import admin from "@/lib/firebase/server/firebaseAdmin";
 import { getNYUToken, NYU_API_BASE } from "@/lib/server/nyuApiAuth";
-import { selectIdentityRecord } from "@/lib/utils/identityRecord";
+import { buildIdentityRecord } from "@/lib/utils/identityRecord";
 
 /** Public API access ID — not a secret, safe to hardcode. */
 const NYU_API_ACCESS_ID = "20201957";
@@ -20,7 +20,15 @@ const CACHE_COLLECTION = "nyu_identity_cache";
 /** 7 days. Department / school can change at semester boundaries; netId never. */
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * Bump when the shape of the cached record changes so older entries are
+ * refetched instead of served. v2 added `dept_codes` / `reporting_dept_codes`
+ * collected from every identity record.
+ */
+const CACHE_VERSION = 2;
+
 type CachedRecord = {
+  version?: number;
   data: Record<string, unknown>;
   cachedAt: admin.firestore.Timestamp;
   /**
@@ -44,6 +52,7 @@ async function readCache(
     if (!snap.exists) return null;
     const cached = snap.data() as CachedRecord | undefined;
     if (!cached?.data || !cached.cachedAt) return null;
+    if (cached.version !== CACHE_VERSION) return null;
     const ageMs = Date.now() - cached.cachedAt.toMillis();
     if (ageMs > CACHE_TTL_MS) return null;
     return cached.data;
@@ -64,6 +73,7 @@ async function writeCache(
       .collection(CACHE_COLLECTION)
       .doc(uniqueId)
       .set({
+        version: CACHE_VERSION,
         data,
         cachedAt: admin.firestore.Timestamp.fromMillis(now),
         expiresAt: admin.firestore.Timestamp.fromMillis(now + CACHE_TTL_MS),
@@ -106,7 +116,7 @@ async function fetchFromNYUAPI(
   }
 
   const userData = await response.json();
-  return selectIdentityRecord(userData);
+  return buildIdentityRecord(userData);
 }
 
 /**

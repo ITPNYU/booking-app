@@ -6,7 +6,14 @@ import { useRouter, useParams } from "next/navigation";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { DEFAULT_TENANT } from "../../../../constants/tenants";
-import { Department, FormContextLevel, Inputs, Role } from "../../../../types";
+import {
+  Department,
+  FormContextLevel,
+  Inputs,
+  Role,
+  UserApiData,
+} from "../../../../types";
+import { matchIdentityToProgram } from "../../../../utils/nyuIdentityMatch";
 import { useAuth } from "../../components/AuthProvider";
 import { DatabaseContext } from "../../components/Provider";
 import { BookingContext } from "../bookingProvider";
@@ -51,22 +58,19 @@ export const mapAffiliationToRole = (
   return undefined;
 };
 
-const mapDepartmentCode = (
+/**
+ * Department to pre-select from an NYU Identity record, using the tenant's
+ * program mapping (the same codes that decide ITP tenant access). Returns the
+ * schema's program key, or undefined when nothing matches so the user picks.
+ */
+export const mapIdentityToDepartment = (
   programMapping: Record<string, string[]>,
-  deptCode?: string,
-): Department | undefined => {
-  if (!deptCode) return undefined;
-
-  const normalizedCode = deptCode.toUpperCase();
-
-  for (const [dept, codes] of Object.entries(programMapping)) {
-    if (codes.includes(normalizedCode)) {
-      return dept as Department;
-    }
-  }
-
-  return Department.OTHER;
-};
+  identity?: Pick<
+    UserApiData,
+    "dept_code" | "reporting_dept_code" | "dept_codes" | "reporting_dept_codes"
+  >,
+): Department | undefined =>
+  matchIdentityToProgram(programMapping, identity) as Department | undefined;
 
 interface Props {
   calendarEventId?: string;
@@ -229,12 +233,13 @@ export default function UserRolePage({
         ? (profile.department as Department)
         : undefined;
 
-    // An unmapped department code comes back as Other. That is a guess, not
-    // an answer, so a department the user picked last time beats it.
+    // An unmapped identity no longer comes back as Other. A department the
+    // user picked last time fills that gap; a real Other match still yields
+    // to that saved department.
     const apiDepartment = userApiData
-      ? mapDepartmentCode(
+      ? mapIdentityToDepartment(
           tenantSchema.mappings.program,
-          userApiData.reporting_dept_code,
+          userApiData,
         )
       : undefined;
     const mappedDepartment =

@@ -318,7 +318,7 @@ describe("UserRolePage profile fallback", () => {
     expect(setDepartment).not.toHaveBeenCalled();
   });
 
-  it("prefers the saved department over Other for an unmapped department code", async () => {
+  it("uses the saved department when the identity does not map", async () => {
     writeBookingProfile(TENANT, EMAIL, savedProfile);
     const { setDepartment, setFormData } = renderRolePage({
       userApiStatus: "loaded",
@@ -337,8 +337,8 @@ describe("UserRolePage profile fallback", () => {
     );
   });
 
-  it("still uses Other for an unmapped department code with nothing saved", async () => {
-    const { setDepartment } = renderRolePage({
+  it("does not guess Other for an unmapped identity when nothing is saved", async () => {
+    const { setRole, setDepartment } = renderRolePage({
       userApiStatus: "loaded",
       userApiData: {
         affiliation_sub_type: "faculty",
@@ -346,7 +346,8 @@ describe("UserRolePage profile fallback", () => {
       },
     });
 
-    await waitFor(() => expect(setDepartment).toHaveBeenCalledWith("Other"));
+    await waitFor(() => expect(setRole).toHaveBeenCalledWith("Faculty"));
+    expect(setDepartment).not.toHaveBeenCalled();
   });
 
   it.each([FormContextLevel.EDIT, FormContextLevel.MODIFICATION])(
