@@ -1,5 +1,6 @@
 import { TableNames } from "@/components/src/policy";
 import { serverGetDocumentById } from "@/lib/firebase/server/adminDb";
+import { absolutizeEmailNotifications } from "@/lib/tenant/bookingToolLinks";
 import { coerceTenantSchema } from "@/lib/tenant/coerceTenantSchema";
 import type { EmailNotifications } from "../client/routes/components/schemaTypes";
 import { DevBranch } from "../types";
@@ -59,10 +60,10 @@ export const getTenantEmailConfig = async (
         schemaName = schema.tenant.name;
       }
       if (schema?.emailNotifications) {
-        emailNotifications = {
+        emailNotifications = absolutizeEmailNotifications({
           ...emptyEmailNotifications(),
           ...schema.emailNotifications,
-        };
+        });
       }
     } catch (error) {
       console.error("Error fetching tenant schema for email:", error);
