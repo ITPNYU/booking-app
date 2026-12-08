@@ -5,7 +5,15 @@ import { styled } from "@mui/material/styles";
 import { useRouter, useParams } from "next/navigation";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
-import { Department, FormContextLevel, Inputs, Role } from "../../../../types";
+import { DEFAULT_TENANT } from "../../../../constants/tenants";
+import {
+  Department,
+  FormContextLevel,
+  Inputs,
+  Role,
+  UserApiData,
+} from "../../../../types";
+import { matchIdentityToProgram } from "../../../../utils/nyuIdentityMatch";
 import { useAuth } from "../../components/AuthProvider";
 import { DatabaseContext } from "../../components/Provider";
 import { BookingContext } from "../bookingProvider";
@@ -15,6 +23,7 @@ import {
 } from "../components/BookingFormInputs";
 import Dropdown from "../components/Dropdown";
 import { useTenantSchema } from "../../components/SchemaProvider";
+import { readBookingProfile } from "../utils/bookingProfileCache";
 
 const Center = styled(Box)`
   width: 100%;
@@ -49,22 +58,19 @@ export const mapAffiliationToRole = (
   return undefined;
 };
 
-const mapDepartmentCode = (
+/**
+ * Department to pre-select from an NYU Identity record, using the tenant's
+ * program mapping (the same codes that decide ITP tenant access). Returns the
+ * schema's program key, or undefined when nothing matches so the user picks.
+ */
+export const mapIdentityToDepartment = (
   programMapping: Record<string, string[]>,
-  deptCode?: string,
-): Department | undefined => {
-  if (!deptCode) return undefined;
-
-  const normalizedCode = deptCode.toUpperCase();
-
-  for (const [dept, codes] of Object.entries(programMapping)) {
-    if (codes.includes(normalizedCode)) {
-      return dept as Department;
-    }
-  }
-
-  return Department.OTHER;
-};
+  identity?: Pick<
+    UserApiData,
+    "dept_code" | "reporting_dept_code" | "dept_codes" | "reporting_dept_codes"
+  >,
+): Department | undefined =>
+  matchIdentityToProgram(programMapping, identity) as Department | undefined;
 
 interface Props {
   calendarEventId?: string;
@@ -77,7 +83,7 @@ export default function UserRolePage({
 }: Props) {
   const { formData, role, department, setDepartment, setRole, setFormData } =
     useContext(BookingContext);
-  const { userApiData } = useContext(DatabaseContext);
+  const { userApiData, userApiStatus, userEmail } = useContext(DatabaseContext);
   const router = useRouter();
   const { user } = useAuth();
   const { tenant } = useParams<{ tenant: string }>();
@@ -88,6 +94,7 @@ export default function UserRolePage({
     trigger,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<Inputs>({
     defaultValues: {
@@ -98,6 +105,7 @@ export default function UserRolePage({
 
   const watchedFields = watch();
   const prevWatchedFieldsRef = useRef<Inputs | undefined>(undefined);
+  const affiliationPrefilled = useRef(false);
   const showOther = department === Department.OTHER;
 
   const isVIP = formContext === FormContextLevel.VIP;
@@ -204,25 +212,91 @@ export default function UserRolePage({
       return;
     }
 
-    if (userApiData && !isVIP && !isWalkIn) {
-      const mappedRole = mapAffiliationToRole(
-        tenantSchema.mappings.role,
-        userApiData.affiliation_sub_type,
-      );
-      const mappedDepartment = mapDepartmentCode(
-        tenantSchema.mappings.program,
-        userApiData.reporting_dept_code,
-      );
+    // Affiliation comes from the signed-in requester. Editing or modifying
+    // someone else's booking, and VIP or walk-in requests, must not pick up
+    // this user's identity or last booking.
+    if (formContext !== FormContextLevel.FULL_FORM) return;
 
-      if (mappedRole && !role) {
-        setRole(mappedRole);
+    const mappedRole = userApiData
+      ? mapAffiliationToRole(
+          tenantSchema.mappings.role,
+          userApiData.affiliation_sub_type,
+        )
+      : undefined;
+    const profile = readBookingProfile(tenant || DEFAULT_TENANT, userEmail);
+    const cachedRole = tenantSchema.roles.includes(profile.role as Role)
+      ? (profile.role as Role)
+      : undefined;
+    const cachedDepartment =
+      profile.department === Department.OTHER ||
+      profile.department in (tenantSchema.mappings.program ?? {})
+        ? (profile.department as Department)
+        : undefined;
+
+    // An unmapped identity no longer comes back as Other. A department the
+    // user picked last time fills that gap; a real Other match still yields
+    // to that saved department.
+    const apiDepartment = userApiData
+      ? mapIdentityToDepartment(
+          tenantSchema.mappings.program,
+          userApiData,
+        )
+      : undefined;
+    const mappedDepartment =
+      apiDepartment === Department.OTHER && cachedDepartment
+        ? undefined
+        : apiDepartment;
+
+    if (mappedRole && !role) {
+      setRole(mappedRole);
+    }
+
+    if (mappedDepartment && !department) {
+      setDepartment(mappedDepartment);
+    }
+
+    // Once the identity API has settled, the affiliation from the last
+    // booking fills whatever it could not map. Answers already on the page
+    // are left alone.
+    if (userApiStatus !== "loaded" && userApiStatus !== "error") return;
+    if (affiliationPrefilled.current) return;
+    affiliationPrefilled.current = true;
+    if (getValues("school")) return;
+
+    if (!role && !mappedRole && cachedRole) setRole(cachedRole);
+
+    const nextDepartment = department ?? mappedDepartment ?? cachedDepartment;
+
+    const cachedSchool = profile.school;
+    const schoolFitsDepartment =
+      !!cachedSchool &&
+      (isOtherSchool(cachedSchool)
+        ? !nextDepartment || nextDepartment === Department.OTHER
+        : nextDepartment === Department.OTHER ||
+          mappingValuesToArray(schemaSchoolMapping[cachedSchool]).includes(
+            nextDepartment,
+          ));
+    if (!schoolFitsDepartment) {
+      if (nextDepartment && !department && !mappedDepartment) {
+        setDepartment(nextDepartment);
       }
+      return;
+    }
 
-      if (mappedDepartment && !department) {
-        setDepartment(mappedDepartment);
+    setValue("school", cachedSchool);
+    if (isOtherSchool(cachedSchool)) {
+      setValue("otherSchool", profile.otherSchool ?? "");
+      setValue("otherDepartment", profile.otherDepartment ?? "");
+      setDepartment(Department.OTHER);
+    } else {
+      if (nextDepartment === Department.OTHER) {
+        setValue("otherDepartment", profile.otherDepartment ?? "");
+      }
+      if (nextDepartment && !department && !mappedDepartment) {
+        setDepartment(nextDepartment);
       }
     }
-  }, [userApiData, user, isVIP, isWalkIn]);
+  }, [userApiData, userApiStatus, user, formContext]);
 
   useEffect(() => {
     const haveWatchedFieldsChanged =

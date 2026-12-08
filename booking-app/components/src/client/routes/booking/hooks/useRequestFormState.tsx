@@ -28,7 +28,8 @@ export default function useRequestFormState({
   const getDefaultValue = (key: keyof UserApiData): string => {
     // For VIP and walk-in bookings, we don't need identity data.
     if (isVIP || isWalkIn || !userApiData) return "";
-    return userApiData[key] || "";
+    const value = userApiData[key];
+    return typeof value === "string" ? value : "";
   };
 
   const form = useForm<Inputs>({

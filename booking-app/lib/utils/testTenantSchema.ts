@@ -77,7 +77,7 @@ function getMcTestSchema(tenant: string): SchemaContextType {
         ],
       },
       program: {
-        "ITP / IMA / Low Res": ["ITP"],
+        "ITP / IMA / Low Res": ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"],
         "General Department": ["GENERAL"],
       },
       role: {
@@ -205,7 +205,7 @@ function getItpTestSchema(): SchemaContextType {
         "Tisch School of the Arts": ["ITP / IMA / Low Res"],
       },
       program: {
-        "ITP / IMA / Low Res": ["ITP"],
+        "ITP / IMA / Low Res": ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"],
       },
       role: {
         Student: ["STUDENT"],

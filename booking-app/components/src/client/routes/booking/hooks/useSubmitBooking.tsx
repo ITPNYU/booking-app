@@ -13,6 +13,7 @@ import { DatabaseContext } from "../../components/Provider";
 import { useTenantSchema } from "../../components/SchemaProvider";
 import type { BookingDetailsSummaryBooking } from "../../components/bookingTable/BookingDetailsSummary";
 import { BookingContext } from "../bookingProvider";
+import { writeBookingProfile } from "../utils/bookingProfileCache";
 
 function readSavedIdentity(body: unknown): {
   requestNumber?: number;
@@ -357,6 +358,14 @@ export default function useSubmitBooking(formContext: FormContextLevel) {
             return "error" as const;
           }
 
+          if (formContext === FormContextLevel.FULL_FORM) {
+            writeBookingProfile(tenant, userEmail, {
+              ...data,
+              department,
+              role,
+            });
+          }
+
           try {
             let saved: unknown = {};
             try {
@@ -440,6 +449,8 @@ export default function useSubmitBooking(formContext: FormContextLevel) {
       setSubmittedBooking,
       isVIP,
       isWalkIn,
+      formContext,
+      tenant,
     ],
   );
 

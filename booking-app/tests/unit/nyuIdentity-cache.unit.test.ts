@@ -38,7 +38,7 @@ vi.mock("@/lib/server/nyuApiAuth", () => ({
 }));
 
 vi.mock("@/lib/utils/identityRecord", () => ({
-  selectIdentityRecord: vi.fn((raw: unknown) => raw),
+  buildIdentityRecord: vi.fn((raw: unknown) => raw),
 }));
 
 // ---- imports under test (after mocks) -----------------------------------
@@ -69,6 +69,7 @@ describe("fetchNYUIdentity cache layer", () => {
     mockCacheDocGet.mockResolvedValueOnce({
       exists: true,
       data: () => ({
+        version: 2,
         data: cachedData,
         cachedAt: FakeTimestamp.fromMillis(Date.now() - 1 * 24 * 60 * 60 * 1000), // 1 day old
       }),
@@ -81,6 +82,30 @@ describe("fetchNYUIdentity cache layer", () => {
     expect(mockGetNYUToken).not.toHaveBeenCalled();
     expect(mockCollection).toHaveBeenCalledWith("nyu_identity_cache");
     expect(mockDoc).toHaveBeenCalledWith("abc123");
+  });
+
+  it("refetches cache entries written before the current cache version", async () => {
+    const oldData = { netId: "abc123", dept_code: "UTIMNY" };
+    const freshData = { netId: "abc123", dept_code: "UTIMNY", dept_codes: ["UTIMNY"] };
+    mockCacheDocGet.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({
+        data: oldData,
+        cachedAt: FakeTimestamp.fromMillis(Date.now() - 60 * 1000), // fresh, but no version
+      }),
+    });
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => freshData,
+    } as Response);
+
+    const result = await fetchNYUIdentity("abc123");
+
+    expect(result).toEqual(freshData);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockCacheDocSet).toHaveBeenCalledWith(
+      expect.objectContaining({ version: 2, data: freshData }),
+    );
   });
 
   it("ignores cache older than 7 days and falls through to live fetch", async () => {
