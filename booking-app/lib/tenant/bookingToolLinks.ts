@@ -68,16 +68,42 @@ export const relativizeSchemaBookingLinks = <T>(schema: T): T => {
   return { ...record, emailNotifications: nextEmails } as T;
 };
 
-export const absolutizeEmailNotifications = <T extends Record<string, string>>(
+/**
+ * Rewrite string fields in an email-notification object.
+ *
+ * The argument is `object`, not `Record<string, string>`. On main the
+ * notifications schema is a Zod object with `.loose()`, so its type has an
+ * index signature of `unknown` beside the required string fields. That shape
+ * is not a `Record<string, string>`, and returning one drops those fields.
+ */
+export const absolutizeEmailNotifications = <T extends object>(
   notifications: T,
   origin?: string,
 ): T => {
-  const next = { ...notifications };
-  for (const key of Object.keys(next) as Array<keyof T>) {
-    const value = next[key];
+  const next: Record<string, unknown> = {
+    ...(notifications as Record<string, unknown>),
+  };
+  for (const [key, value] of Object.entries(next)) {
     if (typeof value === "string") {
-      next[key] = absolutizeBookingToolLinks(value, origin) as T[keyof T];
+      next[key] = absolutizeBookingToolLinks(value, origin);
     }
   }
-  return next;
+  return next as T;
 };
+
+type LooseEmailNotifications = {
+  [key: string]: unknown;
+  requestedUser: string;
+  reassignedPreviousUser: string;
+};
+
+type AcceptsLooseEmailNotifications =
+  typeof absolutizeEmailNotifications<LooseEmailNotifications> extends (
+    notifications: LooseEmailNotifications,
+    origin?: string,
+  ) => LooseEmailNotifications
+    ? true
+    : never;
+
+const _acceptsLooseEmailNotifications: AcceptsLooseEmailNotifications = true;
+void _acceptsLooseEmailNotifications;
