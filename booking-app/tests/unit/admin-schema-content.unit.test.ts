@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyAdminSchemaContent,
   contentEditBase,
+  resolveAdminFields,
 } from "@/lib/tenant/adminSchemaContent";
+import { defaultAdminFields } from "@/lib/tenant/defaultAdminFields";
 
 const stored = {
   tenantId: "mc",
@@ -20,6 +22,9 @@ const stored = {
   origins: { VIP: true, walkIn: false },
   attestations: [{ id: "checklist", html: "<p>old agreement</p>" }],
   emailNotifications: { declined: "sorry" },
+  ccEmails: {
+    approved: { development: "dev@nyu.edu", staging: "stage@nyu.edu", production: "prod@nyu.edu" },
+  },
   form: {
     showBookingType: true,
     alerts: [
@@ -59,109 +64,56 @@ const stored = {
       calendarId: "cal-202",
       calendarIdProd: "cal-202-prod",
       capacity: 30,
-      training: {
-        required: true,
-        formId: "form-1",
-        infoUrl: "https://training.example",
-      },
-      services: {
-        catering: {
-          label: "Catering",
-          descriptionHtml: "<p>old catering</p>",
-          mode: "static",
-          toggle: "optional",
-          required: true,
-          chartField: { label: "Chart", required: true },
-          options: [
-            {
-              value: "lunch",
-              label: "Lunch",
-              calendarId: "opt-cal",
-              descriptionHtml: "<p>old option</p>",
-            },
-          ],
-        },
-        staffing: {
-          label: "Staff",
-          descriptionHtml: "<p>old staff</p>",
-          toggle: "on",
-          autoCloseout: true,
-          sections: {
-            crew: {
-              label: "Crew",
-              descriptionHtml: "<p>old crew</p>",
-              mode: "radio",
-              options: [{ value: "cam", label: "Camera", calendarId: "cam-cal" }],
-            },
-          },
-        },
-      },
     },
   ],
 };
 
-const patch = {
-  tenant: {
-    name: "New Name",
-    contextLabels: { user: "Member" },
-  },
-  policy: "<p>new policy</p>",
-  resourceName: "Space",
-  attestations: [{ id: "checklist", html: "<p>new agreement</p>" }],
-  emailNotifications: { declined: "nope", requestedUser: "got it" },
-  form: {
-    alerts: [{ id: "needsApproval", message: "new message", severity: "info" }],
-    productionSchedule: {
-      label: "Schedule",
-      description: "desc",
-      templateLink: "https://new.example",
-      templateLinkText: "click",
-      calendarBannerMessage: "banner",
-    },
-  },
-  calendarConfig: {
-    timeSensitiveRequestWarning: {
-      message: "hurry",
-      policyLink: "https://policy.example/new",
-    },
-  },
-  resources: [
-    {
-      resourceId: "202",
-      name: "Hall",
-      training: { infoUrl: "https://training.example/new" },
-      services: {
-        catering: {
-          label: "Food",
-          descriptionHtml: "<p>new catering</p>",
-          detailsLabel: "Details",
-          chartField: { label: "Account", descriptionHtml: "<p>cf</p>" },
-          options: [
-            {
-              value: "lunch",
-              label: "Midday",
-              descriptionHtml: "<p>new option</p>",
-            },
-          ],
-        },
-        staffing: {
-          label: "People",
-          sections: {
-            crew: {
-              label: "Team",
-              options: [{ value: "cam", label: "Cam" }],
-            },
-          },
-        },
-      },
-    },
-  ],
-};
+describe("default admin fields", () => {
+  it("grants the initial paths and describes email text", () => {
+    const fields = defaultAdminFields();
+    const paths = fields.map((field) => field.path);
+    expect(paths).toContain("policy");
+    expect(paths).toContain("resources");
+    expect(paths).not.toContain("approvalFlow");
+    expect(paths).not.toContain("adminFields");
+    expect(paths.some((path) => path.endsWith(".development"))).toBe(false);
+    expect(paths).not.toContain("form.alerts.slot");
+    expect(paths).not.toContain("form.alerts.id");
+    const declined = fields.find((field) => field.path === "emailNotifications.declined");
+    expect(declined?.description).toMatch(/declined/i);
+  });
+
+  it("uses the initial list when a document has never stored one", () => {
+    expect(resolveAdminFields({ tenantId: "mc" }).map((field) => field.path)).toContain(
+      "resources",
+    );
+    expect(resolveAdminFields({ adminFields: [] })).toEqual([]);
+    expect(
+      resolveAdminFields({
+        adminFields: [{ path: "approvalFlow", description: "Who approves." }],
+      }),
+    ).toEqual([{ path: "approvalFlow", description: "Who approves." }]);
+  });
+});
 
 describe("applyAdminSchemaContent", () => {
-  it("applies copy changes and leaves structural fields unchanged", () => {
+  it("applies granted copy and leaves uncovered fields unchanged", () => {
     const snapshot = structuredClone(stored);
-    const result = applyAdminSchemaContent(stored, patch);
+    const result = applyAdminSchemaContent(stored, {
+      tenant: { name: "New Name", contextLabels: { user: "Member" } },
+      policy: "<p>new policy</p>",
+      attestations: [{ id: "checklist", html: "<p>new agreement</p>" }],
+      emailNotifications: { declined: "nope", requestedUser: "got it" },
+      form: {
+        alerts: [{ id: "needsApproval", message: "new message", severity: "info" }],
+        productionSchedule: { label: "Schedule", enabled: false },
+        showBookingType: false,
+      },
+      calendarConfig: {
+        startHour: { student: "08:00:00" },
+        timeSensitiveRequestWarning: { message: "hurry" },
+      },
+    });
 
     expect(stored).toEqual(snapshot);
     expect(result.ok).toBe(true);
@@ -174,14 +126,12 @@ describe("applyAdminSchemaContent", () => {
       contextLabels: { user: "Member", worker: "PA" },
     });
     expect(result.document.policy).toBe("<p>new policy</p>");
-    expect(result.document.resourceName).toBe("Space");
+    expect(result.document.resourceName).toBe("Room");
     expect(result.document.approvalFlow).toEqual(stored.approvalFlow);
     expect(result.document.supportPA).toBe(true);
-    expect(result.document.origins).toEqual(stored.origins);
-
-    const attestation = (result.document.attestations as { id: string; html: string }[])[0];
-    expect(attestation).toEqual({ id: "checklist", html: "<p>new agreement</p>" });
-
+    expect(result.document.attestations).toEqual([
+      { id: "checklist", html: "<p>new agreement</p>" },
+    ]);
     expect(result.document.emailNotifications).toEqual({
       declined: "nope",
       requestedUser: "got it",
@@ -192,7 +142,7 @@ describe("applyAdminSchemaContent", () => {
       alerts: Record<string, unknown>[];
       productionSchedule: Record<string, unknown>;
     };
-    expect(form.showBookingType).toBe(true);
+    expect(form.showBookingType).toBe(false);
     expect(form.alerts[0]).toEqual({
       id: "needsApproval",
       slot: "status",
@@ -200,205 +150,72 @@ describe("applyAdminSchemaContent", () => {
       message: "new message",
       when: { autoApproval: "ineligible" },
     });
-    expect(form.productionSchedule).toEqual({
-      enabled: true,
+    expect(form.productionSchedule).toMatchObject({
+      enabled: false,
       requiredAboveHours: 4,
       label: "Schedule",
-      description: "desc",
-      templateLink: "https://new.example",
-      templateLinkText: "click",
-      calendarBannerMessage: "banner",
     });
-
-    const calendar = result.document.calendarConfig as {
-      startHour: unknown;
-      slotUnit: unknown;
-      multipleResourceSelect: boolean;
-      timeSensitiveRequestWarning: Record<string, unknown>;
-    };
-    expect(calendar.startHour).toEqual({ student: "09:00:00" });
-    expect(calendar.slotUnit).toEqual({ student: 15 });
-    expect(calendar.multipleResourceSelect).toBe(false);
-    expect(calendar.timeSensitiveRequestWarning).toEqual({
-      hours: 48,
-      isActive: true,
-      message: "hurry",
-      policyLink: "https://policy.example/new",
+    expect(result.document.calendarConfig).toMatchObject({
+      startHour: { student: "08:00:00" },
+      multipleResourceSelect: false,
+      timeSensitiveRequestWarning: expect.objectContaining({
+        hours: 48,
+        message: "hurry",
+      }),
     });
-
-    const room = (result.document.resources as Record<string, unknown>[])[0];
-    expect(room.name).toBe("Hall");
-    expect(room.resourceId).toBe("202");
-    expect(room.calendarId).toBe("cal-202");
-    expect(room.calendarIdProd).toBe("cal-202-prod");
-    expect(room.capacity).toBe(30);
-    expect(room.training).toEqual({
-      required: true,
-      formId: "form-1",
-      infoUrl: "https://training.example/new",
-    });
-
-    const services = room.services as {
-      catering: Record<string, unknown>;
-      staffing: Record<string, unknown>;
-    };
-    expect(services.catering).toMatchObject({
-      label: "Food",
-      descriptionHtml: "<p>new catering</p>",
-      detailsLabel: "Details",
-      mode: "static",
-      toggle: "optional",
-      required: true,
-      chartField: { label: "Account", descriptionHtml: "<p>cf</p>", required: true },
-    });
-    expect(services.catering.options).toEqual([
-      {
-        value: "lunch",
-        label: "Midday",
-        calendarId: "opt-cal",
-        descriptionHtml: "<p>new option</p>",
-      },
-    ]);
-    expect(services.staffing).toMatchObject({
-      label: "People",
-      descriptionHtml: "<p>old staff</p>",
-      toggle: "on",
-      autoCloseout: true,
-    });
-    const crew = (services.staffing.sections as { crew: Record<string, unknown> }).crew;
-    expect(crew).toMatchObject({
-      label: "Team",
-      descriptionHtml: "<p>old crew</p>",
-      mode: "radio",
-    });
-    expect(crew.options).toEqual([
-      { value: "cam", label: "Cam", calendarId: "cam-cal" },
-    ]);
   });
 
-  it("rejects an approval flow", () => {
-    const result = applyAdminSchemaContent(stored, {
-      approvalFlow: { id: "other" },
-      tenant: { name: "Hijacked" },
-    });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toContain("approvalFlow");
-  });
-
-  it("rejects a resource calendar id", () => {
-    const result = applyAdminSchemaContent(stored, {
-      resources: [{ resourceId: "202", calendarId: "evil" }],
-    });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toContain("calendarId");
-  });
-
-  it("rejects an option calendar id", () => {
+  it("replaces the rooms array, including calendar ids and added rooms", () => {
     const result = applyAdminSchemaContent(stored, {
       resources: [
-        {
-          resourceId: "202",
-          services: {
-            catering: {
-              options: [{ value: "lunch", calendarId: "evil" }],
-            },
-          },
-        },
+        { resourceId: "202", name: "Hall", calendarId: "cal-new", capacity: 30 },
+        { resourceId: "300", name: "Studio", calendarId: "cal-300" },
       ],
     });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toContain("calendarId");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.resources).toEqual([
+      { resourceId: "202", name: "Hall", calendarId: "cal-new", capacity: 30 },
+      { resourceId: "300", name: "Studio", calendarId: "cal-300" },
+    ]);
+    expect(result.document.policy).toBe(stored.policy);
   });
 
-  it("rejects adding a resource, an attestation, and a chart field", () => {
-    expect(
-      applyAdminSchemaContent(stored, {
-        resources: [{ resourceId: "999", name: "New room" }],
-      }).ok,
-    ).toBe(false);
-    expect(
-      applyAdminSchemaContent(stored, {
-        attestations: [{ id: "extra", html: "<p>nope</p>" }],
-      }).ok,
-    ).toBe(false);
-    expect(
-      applyAdminSchemaContent(
-        {
-          resources: [
-            {
-              resourceId: "202",
-              name: "Lecture",
-              services: { catering: { label: "Catering" } },
-            },
-          ],
-        },
-        {
-          resources: [
-            {
-              resourceId: "202",
-              services: { catering: { chartField: { label: "Account" } } },
-            },
-          ],
-        },
-      ).ok,
-    ).toBe(false);
+  it("rejects development copies, alert slots, and the field list itself", () => {
+    const cases = [
+      { ccEmails: { approved: { development: "dev@nyu.edu" } } },
+      { form: { alerts: [{ id: "needsApproval", slot: "notice" }] } },
+      { adminFields: [{ path: "approvalFlow" }] },
+      { tenantId: "itp" },
+      { approvalFlow: { id: "other" } },
+      { attestations: [{ id: "extra", html: "<p>nope</p>" }] },
+    ];
+    for (const patch of cases) {
+      const result = applyAdminSchemaContent(stored, patch);
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.error).toMatch(/not editable|does not exist/);
+    }
   });
 
-  it("rejects behavior flags on form, services, and training", () => {
-    expect(
-      applyAdminSchemaContent(stored, {
-        form: { productionSchedule: { enabled: false } },
-      }).ok,
-    ).toBe(false);
-    expect(
-      applyAdminSchemaContent(stored, {
-        form: { showBookingType: false },
-      }).ok,
-    ).toBe(false);
-    expect(
-      applyAdminSchemaContent(stored, {
-        resources: [
-          {
-            resourceId: "202",
-            services: { catering: { mode: "hidden" } },
-          },
-        ],
-      }).ok,
-    ).toBe(false);
-    expect(
-      applyAdminSchemaContent(stored, {
-        resources: [
-          {
-            resourceId: "202",
-            training: { required: false },
-          },
-        ],
-      }).ok,
-    ).toBe(false);
-    expect(
-      applyAdminSchemaContent(stored, {
-        calendarConfig: { startHour: { student: "06:00:00" } },
-      }).ok,
-    ).toBe(false);
-  });
-
-  it("rejects service copy when services are still a string list", () => {
+  it("allows approvalFlow when the stored list grants it", () => {
     const result = applyAdminSchemaContent(
-      {
-        resources: [{ resourceId: "1", name: "Room", services: ["catering"] }],
-      },
-      {
-        resources: [
-          { resourceId: "1", services: { catering: { label: "Food" } } },
-        ],
-      },
+      stored,
+      { approvalFlow: { id: "other" } },
+      [{ path: "approvalFlow" }],
     );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toContain("services");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.document.approvalFlow).toEqual({ id: "other" });
+    expect(result.document.policy).toBe(stored.policy);
+  });
+
+  it("still rejects adminFields and tenantId when a stored entry names them", () => {
+    const grants = [{ path: "adminFields" }, { path: "tenantId" }, { path: "policy" }];
+    expect(applyAdminSchemaContent(stored, { adminFields: [] }, grants).ok).toBe(false);
+    expect(applyAdminSchemaContent(stored, { tenantId: "itp" }, grants).ok).toBe(false);
+    const policy = applyAdminSchemaContent(stored, { policy: "<p>ok</p>" }, grants);
+    expect(policy.ok).toBe(true);
   });
 });
 
@@ -431,21 +248,19 @@ describe("contentEditBase", () => {
     const patch = { form: { alerts: [{ id: "a", message: "edited" }] } };
     const base = contentEditBase(raw, coerced, patch);
     expect(base).not.toHaveProperty("approvalFlow");
-    expect((base.form as { alerts: unknown }).alerts).toEqual(
-      coerced.form.alerts,
-    );
+    expect((base.form as { alerts: unknown }).alerts).toEqual(coerced.form.alerts);
     expect(base.form).not.toHaveProperty("showBookingType");
 
     const applied = applyAdminSchemaContent(base, patch);
     expect(applied.ok).toBe(true);
     if (!applied.ok) return;
-    expect((applied.document.form as { alerts: { message: string }[] }).alerts[0].message).toBe(
-      "edited",
-    );
+    const alerts = (applied.document.form as { alerts: { id: string; message: string; slot: string }[] })
+      .alerts;
+    expect(alerts[0]).toMatchObject({ id: "a", message: "edited", slot: "notice" });
     expect(applied.document).not.toHaveProperty("approvalFlow");
   });
 
-  it("replaces a legacy service list with the coerced object for the edited room", () => {
+  it("replaces a legacy service list on the base for the edited room", () => {
     const raw = {
       resources: [{ resourceId: "1", name: "Room", services: ["catering"] }],
     };
@@ -465,14 +280,14 @@ describe("contentEditBase", () => {
     };
     const base = contentEditBase(raw, coerced, patch);
     expect(base).not.toHaveProperty("approvalFlow");
+    expect((base.resources as { services: unknown }[])[0].services).toEqual({
+      catering: { label: "Catering", mode: "static" },
+    });
+    expect((base.resources as Record<string, unknown>[])[0]).not.toHaveProperty("calendarId");
+
     const applied = applyAdminSchemaContent(base, patch);
     expect(applied.ok).toBe(true);
     if (!applied.ok) return;
-    const room = (applied.document.resources as Record<string, unknown>[])[0];
-    expect(room.name).toBe("Room");
-    expect(room).not.toHaveProperty("calendarId");
-    expect(room.services).toEqual({
-      catering: { label: "Food", mode: "static" },
-    });
+    expect(applied.document.resources).toEqual(patch.resources);
   });
 });

@@ -105,25 +105,31 @@ describe("PUT /api/tenantSchema/[tenant]/content", () => {
     expect(mockFirestoreSet).not.toHaveBeenCalled();
   });
 
-  it("returns 400 and writes nothing when the patch includes a calendar id", async () => {
-    const response = await PUT(
+  it("returns 400 and writes nothing for a development copy or an alert slot", async () => {
+    const development = await PUT(
+      createRequest({ ccEmails: { approved: { development: "dev@nyu.edu" } } }),
+      { params },
+    );
+    expect(development.status).toBe(400);
+    expect((await development.json()).error).toContain("development");
+
+    const slot = await PUT(
       createRequest({
-        resources: [{ resourceId: "1", calendarId: "evil" }],
+        form: { alerts: [{ id: "needsApproval", slot: "notice" }] },
       }),
       { params },
     );
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.error).toContain("calendarId");
+    expect(slot.status).toBe(400);
+    expect((await slot.json()).error).toContain("slot");
     expect(mockServerSaveDataToFirestoreWithId).not.toHaveBeenCalled();
+    expect(mockFirestoreSet).not.toHaveBeenCalled();
   });
 
-  it("saves an allowlisted label change for an admin and keeps other fields", async () => {
+  it("saves a granted room replacement, including its calendar id", async () => {
     const response = await PUT(
       createRequest({
         tenant: { name: "Updated" },
-        resources: [{ resourceId: "1", name: "Hall" }],
+        resources: [{ resourceId: "1", name: "Hall", calendarId: "cal-new" }],
       }),
       { params },
     );
@@ -143,14 +149,34 @@ describe("PUT /api/tenantSchema/[tenant]/content", () => {
           name: "Updated",
           nameForPolicy: "MC",
         }),
-        resources: [
-          expect.objectContaining({
-            resourceId: "1",
-            name: "Hall",
-            calendarId: "secret-cal",
-            capacity: 4,
-          }),
-        ],
+        resources: [{ resourceId: "1", name: "Hall", calendarId: "cal-new" }],
+      }),
+    );
+    const saved = mockServerSaveDataToFirestoreWithId.mock.calls[0][2] as {
+      adminFields?: unknown;
+    };
+    expect(saved.adminFields).toBeUndefined();
+  });
+
+  it("allows approvalFlow only when the stored list grants it", async () => {
+    mockServerGetDocumentById.mockResolvedValue({
+      ...stored,
+      adminFields: [{ path: "approvalFlow" }],
+    });
+
+    const response = await PUT(
+      createRequest({ approvalFlow: { id: "other" } }),
+      { params },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockServerSaveDataToFirestoreWithId).toHaveBeenCalledWith(
+      "tenantSchema",
+      "mc",
+      expect.objectContaining({
+        approvalFlow: { id: "other" },
+        supportPA: true,
+        adminFields: [{ path: "approvalFlow" }],
       }),
     );
   });

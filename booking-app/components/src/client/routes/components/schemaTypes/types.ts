@@ -3,6 +3,7 @@
 import type { z } from "zod";
 
 import type {
+  adminFieldSchema,
   attestationSchema,
   bookingDetailRoleSchema,
   contextLabelsSchema,
@@ -38,6 +39,8 @@ import type {
   timeSensitiveRequestWarningSchema,
   trainingConfigSchema,
 } from "./schemas";
+
+export type AdminField = z.infer<typeof adminFieldSchema>;
 
 export type BookingDetailRole = z.infer<typeof bookingDetailRoleSchema>;
 

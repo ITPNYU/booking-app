@@ -7,6 +7,7 @@
 export { defaultSafetyTrainingInfoUrl } from "@/components/src/constants/safetyTraining";
 
 export {
+  adminFieldSchema,
   bookingDetailRoleSchema,
   formAlertSeveritySchema,
   requestLimitBucketKeySchema,
@@ -20,6 +21,7 @@ export {
 } from "./schemas";
 
 export type {
+  AdminField,
   Attestation,
   BookingDetailRole,
   ContextLabels,

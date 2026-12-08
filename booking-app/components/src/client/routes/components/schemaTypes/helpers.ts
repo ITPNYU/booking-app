@@ -2,6 +2,7 @@
 // schemas so the default literals live in one place.
 
 import { isMediaCommonsTenant } from "@/components/src/constants/tenants";
+import { defaultAdminFields } from "@/lib/tenant/defaultAdminFields";
 
 import {
   attestationSchema,
@@ -96,6 +97,7 @@ export function generateDefaultSchema(tenantId: string): SchemaContextType {
   const schema = tenantSchema.parse({ tenantId });
   return {
     ...schema,
+    adminFields: defaultAdminFields(),
     tenant: {
       ...schema.tenant,
       contextLabels: defaultContextLabelsByTenantId(tenantId),

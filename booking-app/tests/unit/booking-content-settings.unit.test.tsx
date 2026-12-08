@@ -1,7 +1,7 @@
 import { SchemaProvider } from "@/components/src/client/routes/components/SchemaProvider";
 import { generateDefaultSchema } from "@/components/src/client/routes/components/schemaTypes";
 import BookingContentSettings from "@/components/src/client/routes/admin/components/BookingContentSettings";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,15 +39,24 @@ describe("BookingContentSettings", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        json: async () => ({ success: true, backupCreated: true }),
-      })),
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, backupCreated: true }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => schema,
+        };
+      }),
     );
   });
 
-  it("edits copy fields and saves only the allowlisted patch", async () => {
+  it("edits granted fields and saves the stored paths", async () => {
     const user = userEvent.setup();
     render(
       <SchemaProvider value={schema as never}>
@@ -55,46 +64,52 @@ describe("BookingContentSettings", () => {
       </SchemaProvider>,
     );
 
-    expect(screen.getByLabelText("Tenant name")).toHaveValue("Media Commons");
-    expect(screen.queryByDisplayValue("secret-cal")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Save" })[0]).toBeEnabled(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Policy" }));
+    expect(
+      screen.getByText("Public booking policy shown on the landing page. HTML."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Slot")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Development")).not.toBeInTheDocument();
     expect(screen.queryByText("approvalFlow")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Capacity")).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Names" }));
     await user.click(screen.getByRole("button", { name: "Rooms" }));
-    expect(screen.getByLabelText("Name")).toHaveValue("Lecture Hall");
-    expect(screen.getByText("Catering")).toBeInTheDocument();
-    expect(screen.queryByText("Staffing")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Chart field label")).toHaveValue("Account");
-    expect(screen.queryByLabelText(/required/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lecture Hall" }));
 
-    await user.clear(screen.getByLabelText("Tenant name"));
-    await user.type(screen.getByLabelText("Tenant name"), "Commons");
-    await user.clear(screen.getByLabelText("Name"));
-    await user.type(screen.getByLabelText("Name"), "Hall");
+    expect(screen.getByLabelText("Calendar id")).toHaveValue("secret-cal");
+    const names = screen.getAllByLabelText("Name");
+    expect(names[0]).toHaveValue("Media Commons");
+    expect(names[1]).toHaveValue("Lecture Hall");
+
+    await user.clear(names[0]);
+    await user.type(names[0], "Commons");
+    await user.clear(names[1]);
+    await user.type(names[1], "Hall");
     await user.click(screen.getAllByRole("button", { name: "Save" })[0]);
 
     expect(fetch).toHaveBeenCalledWith(
       "/api/tenantSchema/mc/content",
       expect.objectContaining({ method: "PUT" }),
     );
-    const init = vi.mocked(fetch).mock.calls[0][1] as RequestInit;
-    const body = JSON.parse(String(init.body));
+    const put = vi
+      .mocked(fetch)
+      .mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === "PUT");
+    const body = JSON.parse(String((put?.[1] as RequestInit).body));
     expect(body.tenant.name).toBe("Commons");
     expect(body.resources[0]).toMatchObject({
       resourceId: "202",
       name: "Hall",
-      services: {
-        catering: expect.objectContaining({
-          label: "Catering",
-          chartField: { label: "Account" },
-        }),
-      },
+      calendarId: "secret-cal",
+      capacity: 30,
     });
-    expect(body.resources[0].calendarId).toBeUndefined();
-    expect(body.resources[0].capacity).toBeUndefined();
-    expect(body.resources[0].services.catering.mode).toBeUndefined();
-    expect(body.resources[0].services.catering.chartField.required).toBeUndefined();
     expect(body.approvalFlow).toBeUndefined();
+    expect(body.adminFields).toBeUndefined();
+    expect(body.form.alerts[0].slot).toBeUndefined();
+    expect(body.ccEmails?.approved?.development).toBeUndefined();
     expect(await screen.findAllByText("Saved.")).toHaveLength(2);
   });
 });

@@ -10,6 +10,7 @@ import {
   applyAdminSchemaContent,
   contentEditBase,
   isAdminContentFailure,
+  resolveAdminFields,
 } from "@/lib/tenant/adminSchemaContent";
 import { coerceTenantSchema } from "@/lib/tenant/coerceTenantSchema";
 import { writeTenantSchemaDocument } from "@/lib/tenant/persistTenantSchema";
@@ -95,7 +96,7 @@ export async function PUT(
     }
 
     const base = contentEditBase(raw, coerced, patch);
-    const applied = applyAdminSchemaContent(base, patch);
+    const applied = applyAdminSchemaContent(base, patch, resolveAdminFields(raw));
     if (isAdminContentFailure(applied)) {
       return NextResponse.json({ error: applied.error }, { status: 400 });
     }
