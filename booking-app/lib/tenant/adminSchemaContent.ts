@@ -37,6 +37,9 @@ function cloneValue<T>(value: T): T {
   if (isPlain(value)) {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
       out[key] = cloneValue(value[key]);
     }
     return out as T;
@@ -164,6 +167,9 @@ function applyChild(
   path: string,
   grants: readonly { path: string }[],
 ): string | null {
+  if (key === "__proto__" || key === "constructor" || key === "prototype") {
+    return `${normalizeAdminPath(path)} is not editable`;
+  }
   if (isLockedPath(path)) return `${normalizeAdminPath(path)} is not editable`;
   const fully = adminGrantCovers(grants, path);
   const deeper = grantGoesDeeper(grants, path);
@@ -357,6 +363,9 @@ function pruneValue(
   if (isPlain(value)) {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
       const child = pruneValue(value[key], joinPath(path, key), grants);
       if (child !== undefined) out[key] = child;
     }

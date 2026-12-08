@@ -210,6 +210,27 @@ describe("applyAdminSchemaContent", () => {
     expect(result.document.policy).toBe(stored.policy);
   });
 
+  it("rejects prototype keys instead of copying them onto the document", () => {
+    const marker = Symbol("pollution-check");
+    const proto = Object.prototype as { [marker]?: boolean };
+    expect(proto[marker]).toBeUndefined();
+
+    const payload = JSON.parse('{"__proto__": {"polluted": true}, "policy": "<p>x</p>"}');
+    const result = applyAdminSchemaContent(stored, payload);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("__proto__");
+    expect(stored.policy).toBe("<p>old policy</p>");
+    expect(proto[marker]).toBeUndefined();
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+
+    const nested = applyAdminSchemaContent(stored, {
+      tenant: JSON.parse('{"name": "Ok", "constructor": {"prototype": {"polluted": true}}}'),
+    });
+    expect(nested.ok).toBe(false);
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+  });
+
   it("still rejects adminFields and tenantId when a stored entry names them", () => {
     const grants = [{ path: "adminFields" }, { path: "tenantId" }, { path: "policy" }];
     expect(applyAdminSchemaContent(stored, { adminFields: [] }, grants).ok).toBe(false);
