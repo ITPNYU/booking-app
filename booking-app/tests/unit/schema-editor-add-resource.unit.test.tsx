@@ -136,7 +136,7 @@ describe("SchemaEditor add resource", () => {
     await user.click(await screen.findByRole("option", { name: "mc" }));
     await user.click(await screen.findByRole("button", { name: /^policy/ }));
 
-    await user.type(screen.getByLabelText("policy"), "Bring an ID");
+    await user.type(screen.getByLabelText("Policy HTML"), "Bring an ID");
 
     await waitFor(() => {
       expect(

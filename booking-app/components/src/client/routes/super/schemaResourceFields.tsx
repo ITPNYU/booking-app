@@ -1,8 +1,22 @@
 "use client";
 
 import type { Resource } from "@/components/src/client/routes/components/schemaTypes";
+import {
+  adminFieldDescription,
+  adminGrantCovers,
+  adminGrantReaches,
+  type AdminField,
+} from "@/lib/tenant/adminSchemaContent";
 import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+
+const FieldPathContext = createContext("");
+const FieldGuideContext = createContext<readonly AdminField[] | null>(null);
+
+function joinAdminPath(parent: string, key: string): string {
+  if (/^\d+$/.test(key)) return `${parent}[${key}]`;
+  return parent ? `${parent}.${key}` : key;
+}
 
 const IDENTITY_KEYS = [
   "name",
@@ -109,6 +123,55 @@ const FIELD_LABELS: Record<string, string> = {
   indexes: "Indexes",
   enabled: "Enabled",
   requiresChartField: "Requires chart field",
+  policy: "Policy HTML",
+  html: "HTML",
+  message: "Message",
+  severity: "Severity",
+  staging: "Staging",
+  production: "Production",
+  development: "Development",
+  slot: "Slot",
+  logo: "Logo",
+  nameForPolicy: "Name on the policy page",
+  contextLabels: "Role labels",
+  showBookingType: "Show booking type",
+  showDepartmentCollaboration: "Show department collaboration",
+  showNNumber: "Show N-number",
+  showSponsor: "Show sponsor",
+  declinedGracePeriod: "Decline grace period (hours)",
+  interimHighlightThresholdHours: "Interim highlight (hours)",
+  startHour: "Start hour",
+  slotUnit: "Slot unit",
+  multipleResourceSelect: "Select multiple rooms",
+  timeSensitiveRequestWarning: "Short-notice warning",
+  policyLink: "Policy link",
+  hours: "Hours",
+  isActive: "Active",
+  minutesPriorToStart: "Minutes before start",
+  requested: "Requested",
+  preApproved: "Pre-approved",
+  approved: "Approved",
+  canceled: "Canceled",
+  declined: "Declined",
+  resources: "Rooms",
+  alerts: "Alerts",
+  productionSchedule: "Production schedule",
+  templateLink: "Template link",
+  templateLinkText: "Template link text",
+  calendarBannerMessage: "Calendar banner",
+  requestedUser: "Request received",
+  requestedNeedsApproval: "Request needs approval",
+  reviewedNeedsApproval: "Review needs another approval",
+  approvedWalkIn: "Approved, walk-in",
+  approvedVIP: "Approved, VIP",
+  approvedUser: "Approved",
+  checkedOut: "Checked out",
+  checkedIn: "Checked in",
+  canceledLate: "Canceled late",
+  noShow: "No show",
+  closed: "Closed",
+  reassignedUser: "Reassigned, new requester",
+  reassignedPreviousUser: "Reassigned, previous requester",
 };
 
 const ENUM_OPTIONS: Record<string, string[]> = {
@@ -217,7 +280,10 @@ type FieldKind = "check" | "grid" | "wide";
 function fieldKind(fieldKey: string, value: unknown): FieldKind {
   if (typeof value === "boolean") return "check";
   if (isRecord(value) || Array.isArray(value)) return "wide";
-  if (typeof value === "string" && /html|description|message|policy/i.test(fieldKey)) {
+  if (
+    typeof value === "string" &&
+    (value.length > 80 || /html|description|message|policy/i.test(fieldKey))
+  ) {
     return "wide";
   }
   return "grid";
@@ -308,10 +374,12 @@ function NumberField({
   label,
   value,
   onChange,
+  helperText,
 }: {
   label: string;
   value: number;
   onChange: (value: unknown) => void;
+  helperText?: string;
 }) {
   const [text, setText] = useState(() => String(value));
   const focused = useRef(false);
@@ -344,6 +412,7 @@ function NumberField({
           onChange(Number(raw));
         }
       }}
+      helperText={helperText}
       fullWidth
     />
   );
@@ -360,24 +429,37 @@ function ScalarField({
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
+  const guide = useContext(FieldGuideContext);
+  const path = useContext(FieldPathContext);
+  const description = guide ? adminFieldDescription(guide, path) : undefined;
+
   if (typeof value === "boolean") {
     return (
-      <FormControlLabel
-        control={
-          <Checkbox
-            size="small"
-            checked={value}
-            onChange={(event) => onChange(event.target.checked)}
-          />
-        }
-        label={label}
-        sx={{ m: 0 }}
-      />
+      <Box>
+        <FormControlLabel
+          control={
+            <Checkbox
+              size="small"
+              checked={value}
+              onChange={(event) => onChange(event.target.checked)}
+            />
+          }
+          label={label}
+          sx={{ m: 0 }}
+        />
+        {description ? (
+          <Box component="p" sx={{ m: 0, color: "text.secondary", fontSize: 12 }}>
+            {description}
+          </Box>
+        ) : null}
+      </Box>
     );
   }
 
   if (typeof value === "number") {
-    return <NumberField label={label} value={value} onChange={onChange} />;
+    return (
+      <NumberField label={label} value={value} onChange={onChange} helperText={description} />
+    );
   }
 
   const text = value == null ? "" : String(value);
@@ -390,6 +472,7 @@ function ScalarField({
         size="small"
         value={text}
         onChange={(event) => onChange(event.target.value)}
+        helperText={description}
         fullWidth
       >
         {text === "" && <MenuItem value=""> </MenuItem>}
@@ -412,6 +495,7 @@ function ScalarField({
       fullWidth
       multiline={multiline}
       minRows={multiline ? 2 : undefined}
+      helperText={description}
     />
   );
 }
@@ -431,6 +515,9 @@ function ArrayField({
   columnMin: number;
   inventKeys: boolean;
 }) {
+  const guide = useContext(FieldGuideContext);
+  const path = useContext(FieldPathContext);
+  const canChangeShape = guide == null || adminGrantCovers(guide, path);
   return (
     <Stack spacing={1}>
       {value.length === 0 && (
@@ -460,9 +547,11 @@ function ArrayField({
                     onChange={change}
                   />
                 </Box>
-                <Button color="error" size="small" onClick={remove} sx={{ mt: 0.5 }}>
-                  Remove
-                </Button>
+                {canChangeShape && (
+                  <Button color="error" size="small" onClick={remove} sx={{ mt: 0.5 }}>
+                    Remove
+                  </Button>
+                )}
               </Box>
             );
           })}
@@ -475,33 +564,37 @@ function ArrayField({
         const change = (next: unknown) =>
           onChange(value.map((current, itemIndex) => (itemIndex === index ? next : current)));
         return (
-          <Disclosure key={index} title={title} onRemove={remove}>
-            <ValueBody
-              fieldKey={String(index)}
-              value={item}
-              onChange={change}
-              depth={depth + 1}
-              columnMin={columnMin}
-              inventKeys={inventKeys}
-            />
-          </Disclosure>
+          <FieldPathContext.Provider key={index} value={`${path}[${index}]`}>
+            <Disclosure title={title} onRemove={canChangeShape ? remove : undefined}>
+              <ValueBody
+                fieldKey={String(index)}
+                value={item}
+                onChange={change}
+                depth={depth + 1}
+                columnMin={columnMin}
+                inventKeys={inventKeys}
+              />
+            </Disclosure>
+          </FieldPathContext.Provider>
         );
       })}
-      <Button
-        variant="outlined"
-        size="small"
-        onClick={() => onChange([...value, emptyArrayItem(fieldKey, value)])}
-        sx={{ alignSelf: "flex-start" }}
-      >
-        Add {labelFor(fieldKey).toLowerCase()}
-      </Button>
+      {canChangeShape && (
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={() => onChange([...value, emptyArrayItem(fieldKey, value)])}
+          sx={{ alignSelf: "flex-start" }}
+        >
+          Add {labelFor(fieldKey).toLowerCase()}
+        </Button>
+      )}
     </Stack>
   );
 }
 
 function arrayItemTitle(item: unknown, index: number): string {
   if (isRecord(item)) {
-    const name = item.label ?? item.name ?? item.value;
+    const name = item.label ?? item.name ?? item.id ?? item.resourceId ?? item.value;
     if (typeof name === "string" && name.trim()) return name;
   }
   return `Item ${index + 1}`;
@@ -522,7 +615,11 @@ function ObjectField({
   columnMin: number;
   inventKeys: boolean;
 }) {
-  const keys = inventKeys ? orderedKeys(value) : Object.keys(value).sort();
+  const guide = useContext(FieldGuideContext);
+  const path = useContext(FieldPathContext);
+  const keys = (inventKeys ? orderedKeys(value) : Object.keys(value).sort()).filter(
+    (key) => !guide || adminGrantReaches(guide, joinAdminPath(path, key)),
+  );
   const missingServices =
     inventKeys && fieldKey === "services"
       ? SERVICE_KEYS.filter((key) => !(key in value))
@@ -629,9 +726,13 @@ function FieldNode({
   columnMin?: number;
   inventKeys: boolean;
 }) {
+  const parent = useContext(FieldPathContext);
+  const path = joinAdminPath(parent, fieldKey);
+  const guide = useContext(FieldGuideContext);
+  if (guide && !adminGrantReaches(guide, path)) return null;
   const complex = isRecord(value) || Array.isArray(value);
-  if (complex && depth > 0) {
-    return (
+  const body =
+    complex && depth > 0 ? (
       <Disclosure title={labelFor(fieldKey)} onRemove={onRemove}>
         <ValueBody
           fieldKey={fieldKey}
@@ -642,18 +743,17 @@ function FieldNode({
           inventKeys={inventKeys}
         />
       </Disclosure>
+    ) : (
+      <ValueBody
+        fieldKey={fieldKey}
+        value={value}
+        onChange={onChange}
+        depth={depth}
+        columnMin={columnMin}
+        inventKeys={inventKeys}
+      />
     );
-  }
-  return (
-    <ValueBody
-      fieldKey={fieldKey}
-      value={value}
-      onChange={onChange}
-      depth={depth}
-      columnMin={columnMin}
-      inventKeys={inventKeys}
-    />
-  );
+  return <FieldPathContext.Provider value={path}>{body}</FieldPathContext.Provider>;
 }
 
 function ValueBody({
@@ -717,20 +817,27 @@ export function SchemaValueFields({
   fieldKey,
   value,
   onChange,
+  guide,
 }: {
   fieldKey: string;
   value: unknown;
   onChange: (value: unknown) => void;
+  /** When set, only granted paths are shown and text fields use their descriptions. */
+  guide?: readonly AdminField[];
 }) {
   return (
-    <ValueBody
-      fieldKey={fieldKey}
-      value={value}
-      onChange={onChange}
-      depth={1}
-      columnMin={220}
-      inventKeys={false}
-    />
+    <FieldGuideContext.Provider value={guide ?? null}>
+      <FieldPathContext.Provider value={fieldKey}>
+        <ValueBody
+          fieldKey={fieldKey}
+          value={value}
+          onChange={onChange}
+          depth={1}
+          columnMin={220}
+          inventKeys={false}
+        />
+      </FieldPathContext.Provider>
+    </FieldGuideContext.Provider>
   );
 }
 

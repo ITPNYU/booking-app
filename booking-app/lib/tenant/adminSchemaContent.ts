@@ -1,0 +1,414 @@
+/**
+ * Merge an admin content patch onto a tenant schema.
+ *
+ * Which paths are writable comes from the tenant's `adminFields` list. A
+ * stored path allows that value and everything under it. `adminFields` and
+ * `tenantId` are never writable here. Identity keys (`id`, `resourceId`) may
+ * appear on array items so an existing item can be found; they are not
+ * written unless their own path is granted.
+ */
+
+import {
+  defaultAdminFields,
+  type AdminField,
+} from "@/lib/tenant/defaultAdminFields";
+
+export type { AdminField };
+
+export type AdminContentResult =
+  | { ok: true; document: Record<string, unknown> }
+  | { ok: false; error: string };
+
+const LOCKED_PATHS = ["adminFields", "tenantId"];
+
+function isPlain(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype
+  );
+}
+
+function cloneValue<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneValue(item)) as T;
+  }
+  if (isPlain(value)) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
+      out[key] = cloneValue(value[key]);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export function normalizeAdminPath(path: string): string {
+  return path.replace(/\[\d+\]/g, "");
+}
+
+function isLockedPath(path: string): boolean {
+  const normalized = normalizeAdminPath(path);
+  return LOCKED_PATHS.some(
+    (locked) => normalized === locked || normalized.startsWith(`${locked}.`),
+  );
+}
+
+/** True when a grant equals `path` or is a prefix of it. */
+export function adminGrantCovers(
+  grants: readonly { path: string }[],
+  path: string,
+): boolean {
+  if (isLockedPath(path)) return false;
+  const normalized = normalizeAdminPath(path);
+  return grants.some((grant) => {
+    const granted = grant.path;
+    return granted === normalized || normalized.startsWith(`${granted}.`);
+  });
+}
+
+/** True when `path` itself is granted or a granted path sits under it. */
+export function adminGrantReaches(
+  grants: readonly { path: string }[],
+  path: string,
+): boolean {
+  if (isLockedPath(path)) return false;
+  const normalized = normalizeAdminPath(path);
+  return grants.some((grant) => {
+    const granted = grant.path;
+    return (
+      granted === normalized ||
+      normalized.startsWith(`${granted}.`) ||
+      granted.startsWith(`${normalized}.`)
+    );
+  });
+}
+
+function grantGoesDeeper(
+  grants: readonly { path: string }[],
+  path: string,
+): boolean {
+  const prefix = `${normalizeAdminPath(path)}.`;
+  return grants.some((grant) => grant.path.startsWith(prefix));
+}
+
+export function adminFieldDescription(
+  grants: readonly AdminField[],
+  path: string,
+): string | undefined {
+  const normalized = normalizeAdminPath(path);
+  return grants.find((grant) => grant.path === normalized)?.description;
+}
+
+export function adminFieldRoots(grants: readonly { path: string }[]): string[] {
+  const roots: string[] = [];
+  for (const grant of grants) {
+    const root = grant.path.split(".")[0];
+    if (!root || isLockedPath(root) || roots.includes(root)) continue;
+    roots.push(root);
+  }
+  return roots;
+}
+
+/** Stored list, or the initial list when the document has never saved one. */
+export function resolveAdminFields(raw: Record<string, unknown> | null | undefined): AdminField[] {
+  if (!raw || !Object.prototype.hasOwnProperty.call(raw, "adminFields")) {
+    return defaultAdminFields();
+  }
+  if (!Array.isArray(raw.adminFields)) return defaultAdminFields();
+  return raw.adminFields.flatMap((entry) => {
+    if (!isPlain(entry) || typeof entry.path !== "string" || !entry.path) return [];
+    const field: AdminField = { path: entry.path };
+    if (typeof entry.description === "string") field.description = entry.description;
+    return [field];
+  });
+}
+
+function joinPath(parent: string, key: string): string {
+  if (/^\d+$/.test(key)) return `${parent}[${key}]`;
+  return parent ? `${parent}.${key}` : key;
+}
+
+function findByKey(
+  items: unknown[],
+  idKey: string,
+  id: string,
+): { item: Record<string, unknown> } | "missing" | "duplicate" {
+  const matches: Record<string, unknown>[] = [];
+  for (const item of items) {
+    if (!isPlain(item)) continue;
+    const raw = item[idKey];
+    const value = typeof raw === "string" ? raw : typeof raw === "number" ? String(raw) : null;
+    if (value === id) matches.push(item);
+  }
+  if (matches.length === 0) return "missing";
+  if (matches.length > 1) return "duplicate";
+  return { item: matches[0] };
+}
+
+function itemIdentity(
+  item: Record<string, unknown>,
+): { key: "id" | "resourceId"; value: string } | null {
+  if (typeof item.id === "string" && item.id) return { key: "id", value: item.id };
+  if (typeof item.resourceId === "string" && item.resourceId) {
+    return { key: "resourceId", value: item.resourceId };
+  }
+  return null;
+}
+
+function applyChild(
+  parent: Record<string, unknown>,
+  key: string,
+  patchValue: unknown,
+  path: string,
+  grants: readonly { path: string }[],
+): string | null {
+  if (key === "__proto__" || key === "constructor" || key === "prototype") {
+    return `${normalizeAdminPath(path)} is not editable`;
+  }
+  if (isLockedPath(path)) return `${normalizeAdminPath(path)} is not editable`;
+  const fully = adminGrantCovers(grants, path);
+  const deeper = grantGoesDeeper(grants, path);
+  if (!fully && !deeper) return `${normalizeAdminPath(path)} is not editable`;
+
+  if (fully && !deeper) {
+    parent[key] = cloneValue(patchValue);
+    return null;
+  }
+
+  if (Array.isArray(patchValue)) {
+    if (!Array.isArray(parent[key])) return `${normalizeAdminPath(path)} does not exist`;
+    return applyPartialArray(parent[key] as unknown[], patchValue, path, grants);
+  }
+
+  if (!isPlain(patchValue)) return `${normalizeAdminPath(path)} is not editable`;
+
+  if (!Object.prototype.hasOwnProperty.call(parent, key) || parent[key] === undefined) {
+    parent[key] = {};
+  }
+  if (!isPlain(parent[key])) return `${normalizeAdminPath(path)} is not editable`;
+  const target = parent[key];
+  for (const child of Object.keys(patchValue)) {
+    if (
+      (child === "id" || child === "resourceId") &&
+      !adminGrantCovers(grants, joinPath(path, child))
+    ) {
+      continue;
+    }
+    const error = applyChild(
+      target,
+      child,
+      patchValue[child],
+      joinPath(path, child),
+      grants,
+    );
+    if (error) return error;
+  }
+  return null;
+}
+
+function applyPartialArray(
+  target: unknown[],
+  patch: unknown[],
+  path: string,
+  grants: readonly { path: string }[],
+): string | null {
+  const seen = new Set<string>();
+  for (let index = 0; index < patch.length; index += 1) {
+    const item = patch[index];
+    const itemPath = `${path}[${index}]`;
+    if (!isPlain(item)) return `${itemPath} must be an object`;
+    const identity = itemIdentity(item);
+    if (!identity) return `${normalizeAdminPath(path)} id is required`;
+    if (seen.has(`${identity.key}:${identity.value}`)) {
+      return `${normalizeAdminPath(path)} ${identity.key} "${identity.value}" is duplicated`;
+    }
+    seen.add(`${identity.key}:${identity.value}`);
+    const found = findByKey(target, identity.key, identity.value);
+    if (found === "missing") {
+      return `${normalizeAdminPath(path)} ${identity.key} "${identity.value}" does not exist`;
+    }
+    if (found === "duplicate") {
+      return `${normalizeAdminPath(path)} ${identity.key} "${identity.value}" is duplicated`;
+    }
+    for (const key of Object.keys(item)) {
+      if (
+        (key === "id" || key === "resourceId") &&
+        !adminGrantCovers(grants, joinPath(path, key))
+      ) {
+        continue;
+      }
+      const error = applyChild(found.item, key, item[key], `${itemPath}.${key}`, grants);
+      if (error) return error;
+    }
+  }
+  return null;
+}
+
+function resourceIdentity(resource: Record<string, unknown>): string | null {
+  if (typeof resource.resourceId === "string" && resource.resourceId.trim()) {
+    return resource.resourceId;
+  }
+  if (typeof resource.resourceId === "number" && Number.isFinite(resource.resourceId)) {
+    return String(resource.resourceId);
+  }
+  if (typeof resource.roomId === "string" && resource.roomId.trim()) {
+    return resource.roomId;
+  }
+  if (typeof resource.roomId === "number" && Number.isFinite(resource.roomId)) {
+    return String(resource.roomId);
+  }
+  return null;
+}
+
+function findResource(
+  resources: unknown[],
+  id: string,
+): { index: number; item: Record<string, unknown> } | "missing" | "duplicate" {
+  const matches: { index: number; item: Record<string, unknown> }[] = [];
+  resources.forEach((item, index) => {
+    if (!isPlain(item)) return;
+    if (resourceIdentity(item) === id) matches.push({ index, item });
+  });
+  if (matches.length === 0) return "missing";
+  if (matches.length > 1) return "duplicate";
+  return matches[0];
+}
+
+/**
+ * Copy content lists the form can edit when the stored document still relies
+ * on code defaults. A stored alerts or attestations array replaces defaults
+ * wholesale, so the full list has to be present before one item is edited.
+ * Legacy string[] services are replaced with the coerced object only for
+ * rooms the patch actually edits.
+ */
+export function contentEditBase(
+  raw: Record<string, unknown>,
+  coerced: Record<string, unknown>,
+  patch: unknown,
+): Record<string, unknown> {
+  const base = cloneValue(raw);
+  if (!isPlain(patch)) return base;
+
+  const formPatch = patch.form;
+  if (isPlain(formPatch) && Array.isArray(formPatch.alerts)) {
+    const rawForm = raw.form;
+    const rawAlerts = isPlain(rawForm) ? rawForm.alerts : undefined;
+    const coercedForm = coerced.form;
+    const coercedAlerts = isPlain(coercedForm) ? coercedForm.alerts : undefined;
+    if (!Array.isArray(rawAlerts) && Array.isArray(coercedAlerts)) {
+      if (!isPlain(base.form)) base.form = {};
+      if (isPlain(base.form)) {
+        base.form.alerts = cloneValue(coercedAlerts);
+      }
+    }
+  }
+
+  if (Array.isArray(patch.attestations) && !Array.isArray(raw.attestations)) {
+    if (Array.isArray(coerced.attestations)) {
+      base.attestations = cloneValue(coerced.attestations);
+    }
+  }
+
+  if (
+    Array.isArray(patch.resources) &&
+    Array.isArray(base.resources) &&
+    Array.isArray(coerced.resources)
+  ) {
+    for (const item of patch.resources) {
+      if (!isPlain(item) || typeof item.resourceId !== "string") continue;
+      if (!isPlain(item.services)) continue;
+      const rawMatch = findResource(base.resources, item.resourceId);
+      const coercedMatch = findResource(coerced.resources, item.resourceId);
+      if (rawMatch === "missing" || rawMatch === "duplicate") continue;
+      if (coercedMatch === "missing" || coercedMatch === "duplicate") continue;
+      if (!isPlain(rawMatch.item.services) && isPlain(coercedMatch.item.services)) {
+        rawMatch.item.services = cloneValue(coercedMatch.item.services);
+      }
+    }
+  }
+
+  return base;
+}
+
+function pruneValue(
+  value: unknown,
+  path: string,
+  grants: readonly { path: string }[],
+): unknown | undefined {
+  if (isLockedPath(path)) return undefined;
+  const fully = adminGrantCovers(grants, path);
+  const deeper = grantGoesDeeper(grants, path);
+  if (!fully && !deeper) return undefined;
+  if (fully && !deeper) return cloneValue(value);
+
+  if (Array.isArray(value)) {
+    const items = value.flatMap((item, index) => {
+      const pruned = pruneValue(item, `${path}[${index}]`, grants);
+      if (!isPlain(item) || !isPlain(pruned)) return pruned === undefined ? [] : [pruned];
+      const identity = itemIdentity(item);
+      if (identity && !(identity.key in pruned)) {
+        pruned[identity.key] = identity.value;
+      }
+      const keys = Object.keys(pruned).filter((key) => key !== "id" && key !== "resourceId");
+      return keys.length > 0 ? [pruned] : [];
+    });
+    return items;
+  }
+
+  if (isPlain(value)) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
+      const child = pruneValue(value[key], joinPath(path, key), grants);
+      if (child !== undefined) out[key] = child;
+    }
+    return out;
+  }
+
+  return undefined;
+}
+
+/** The patch the admin form saves: granted values from the current draft. */
+export function buildAdminContentPatch(
+  draft: Record<string, unknown>,
+  grants: readonly { path: string }[],
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const root of adminFieldRoots(grants)) {
+    if (!(root in draft)) continue;
+    const pruned = pruneValue(draft[root], root, grants);
+    if (pruned !== undefined) patch[root] = pruned;
+  }
+  return patch;
+}
+
+/** Apply an admin content patch onto a copy of `stored`. */
+export function applyAdminSchemaContent(
+  stored: Record<string, unknown>,
+  patch: unknown,
+  grants: readonly { path: string }[] = defaultAdminFields(),
+): AdminContentResult {
+  if (!isPlain(patch)) {
+    return { ok: false, error: "Content must be a plain object" };
+  }
+
+  const document = cloneValue(stored);
+  for (const key of Object.keys(patch)) {
+    const error = applyChild(document, key, patch[key], key, grants);
+    if (error) return { ok: false, error };
+  }
+  return { ok: true, document };
+}
+
+export function isAdminContentFailure(
+  result: AdminContentResult,
+): result is { ok: false; error: string } {
+  return result.ok === false;
+}
