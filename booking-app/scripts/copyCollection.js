@@ -250,6 +250,39 @@ const testDatabaseConnection = async (db, databaseName) => {
   }
 };
 
+// Same in-app links as lib/tenant/bookingToolLinks.ts. Tenant schemas are
+// copied between environments, so a dashboard href must not keep the source host.
+const relativizeBookingToolLinks = (html) =>
+  html.replace(
+    /href=(["'])(?:https:\/\/(?:development-dot-|staging-dot-)?flowing-mantis-389917\.uc\.r\.appspot\.com)?(\/[a-z][a-z0-9-]{0,30}\/(?:my-bookings|admin))\1/gi,
+    (_match, quote, path) => `href=${quote}${path}${quote}`,
+  );
+
+const relativizeTenantSchemaLinks = (data) => {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+  const emails = data.emailNotifications;
+  if (!emails || typeof emails !== "object" || Array.isArray(emails)) {
+    return data;
+  }
+  const nextEmails = { ...emails };
+  let changed = false;
+  for (const [key, value] of Object.entries(nextEmails)) {
+    if (typeof value !== "string") continue;
+    const next = relativizeBookingToolLinks(value);
+    if (next !== value) {
+      nextEmails[key] = next;
+      changed = true;
+    }
+  }
+  if (!changed) return data;
+  return { ...data, emailNotifications: nextEmails };
+};
+
+const documentForTarget = (targetCollection, data) =>
+  targetCollection === "tenantSchema"
+    ? relativizeTenantSchemaLinks(data)
+    : data;
+
 // Copy collection from source to target database
 const copyCollection = async (
   sourceDb,
@@ -321,7 +354,7 @@ const copyCollection = async (
       console.log("🔎 Calculating key-level diffs...");
 
       for (const doc of sourceSnapshot.docs) {
-        const data = doc.data();
+        const data = documentForTarget(targetCollection, doc.data());
         const existingData = targetDocumentsById.get(doc.id) || {};
         const existsInTarget = targetDocumentsById.has(doc.id);
         const diff = compareDocumentData(existingData, data);
@@ -408,7 +441,7 @@ const copyCollection = async (
     let operationsInBatch = 0;
 
     for (const doc of sourceSnapshot.docs) {
-      const data = doc.data();
+      const data = documentForTarget(targetCollection, doc.data());
       const docRef = targetDb.collection(targetCollection).doc(doc.id);
       currentBatch.set(docRef, data);
       operationsInBatch++;

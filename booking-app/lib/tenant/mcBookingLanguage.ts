@@ -9,9 +9,13 @@
  * The policy link uses mediacommons.reservations@nyu.edu. Issue #1418 wrote
  * "medicommons" (missing an "a"); every other Media Commons address uses
  * the spelling with the "a".
+ *
+ * The Requested email links to My Bookings with a root-relative path. The
+ * host is added when the email is sent, so syncing this schema into another
+ * environment does not keep the source environment's URL.
  */
 
-import { getBookingToolDeployUrl } from "@/components/src/server/ui";
+import { REQUEST_DASHBOARD_PATH } from "@/lib/tenant/bookingToolLinks";
 
 const POLICY_LINK =
   "https://sites.google.com/nyu.edu/370jmediacommons/about/our-policy";
@@ -19,29 +23,17 @@ const RESERVATIONS_EMAIL = "mediacommons.reservations@nyu.edu";
 
 export type McBookingEnvironment = "development" | "staging" | "production";
 
-/**
- * Requestor's My Bookings page for the environment whose schema is being
- * updated. The Requested email goes to the person who booked, and `/mc/admin`
- * tells a regular user they do not have permission.
- */
-export const requestDashboardUrl = (environment: McBookingEnvironment) => {
-  const origin = getBookingToolDeployUrl(environment).replace(/\/$/, "");
-  return `${origin}/mc/my-bookings`;
-};
-
 const DASHBOARD_ANCHOR =
-  /<a href="https:\/\/[^"]+\/mc\/(?:admin|my-bookings)">dashboard<\/a>/;
+  /<a href="(?:https:\/\/[^"]+)?\/mc\/(?:admin|my-bookings)">dashboard<\/a>/;
 
-export const requestedUserEmail = (environment: McBookingEnvironment) => {
-  const dashboardUrl = requestDashboardUrl(environment);
-  return `Your request has been received! Please allow 3-5 days for review.<br /><br />
-You can view your booking request's status on your <a href="${dashboardUrl}">dashboard</a> while we review. Here is what each status means:<br /><br />
+export const requestedUserEmail = () =>
+  `Your request has been received! Please allow 3-5 days for review.<br /><br />
+You can view your booking request's status on your <a href="${REQUEST_DASHBOARD_PATH}">dashboard</a> while we review. Here is what each status means:<br /><br />
 <b>Requested:</b> Your request has been received, and your department needs to review.<br />
 <b>Pre-approved:</b> Your department has completed their review, and now the Media Commons team needs to do a policy and service request review.<br />
 <b>Approved:</b> Review is complete and your reservation is confirmed. You will receive a confirmation email and Google Calendar invite.<br /><br />
 If there are changes to your request or you would like to follow up, contact <a href="mailto:${RESERVATIONS_EMAIL}">${RESERVATIONS_EMAIL}</a>.<br /><br />
 Thank you!`;
-};
 
 export const MC_POLICY_HTML = `
     <p style="font-size: 1rem; line-height: 1.5; margin-top: 16px;">
@@ -122,7 +114,6 @@ const replaceMarked = (
  */
 export const applyMcBookingLanguage = (
   current: McBookingLanguageInput,
-  environment: McBookingEnvironment,
 ): McBookingLanguageResult => {
   const changes: string[] = [];
   const errors: string[] = [];
@@ -148,7 +139,7 @@ export const applyMcBookingLanguage = (
   const requested = emails.requestedUser ?? "";
   const requestedHasNew = requested.includes(NEW_REQUESTED_MARKER);
   const requestedHasOld = requested.includes(OLD_REQUESTED_MARKER);
-  const dashboardLink = `<a href="${requestDashboardUrl(environment)}">dashboard</a>`;
+  const dashboardLink = `<a href="${REQUEST_DASHBOARD_PATH}">dashboard</a>`;
   if (requestedHasNew && !requestedHasOld) {
     if (!requested.includes(dashboardLink)) {
       if (!DASHBOARD_ANCHOR.test(requested)) {
@@ -156,12 +147,15 @@ export const applyMcBookingLanguage = (
           "emailNotifications.requestedUser is missing the dashboard link",
         );
       } else {
-        emails.requestedUser = requested.replace(DASHBOARD_ANCHOR, dashboardLink);
+        emails.requestedUser = requested.replace(
+          DASHBOARD_ANCHOR,
+          dashboardLink,
+        );
         changes.push("emailNotifications.requestedUser");
       }
     }
   } else if (requestedHasOld && !requestedHasNew) {
-    emails.requestedUser = requestedUserEmail(environment);
+    emails.requestedUser = requestedUserEmail();
     changes.push("emailNotifications.requestedUser");
   } else {
     errors.push(

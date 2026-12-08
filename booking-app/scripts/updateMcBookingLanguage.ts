@@ -18,9 +18,9 @@
 
 require("dotenv").config({ path: ".env.local" });
 import * as admin from "firebase-admin";
+import { REQUEST_DASHBOARD_PATH } from "../lib/tenant/bookingToolLinks";
 import {
   applyMcBookingLanguage,
-  requestDashboardUrl,
   type McBookingEnvironment,
 } from "../lib/tenant/mcBookingLanguage";
 const { backupTenantSchemaDocument } = require("./tenantSchemaBackup");
@@ -101,7 +101,7 @@ async function main() {
     `${options.dryRun ? "🔍 [DRY RUN] " : ""}Updating Media Commons booking language in ${options.database} (${databaseName})`,
   );
   console.log(
-    `Requested email dashboard: ${requestDashboardUrl(options.database)}`,
+    `Requested email dashboard path: ${REQUEST_DASHBOARD_PATH} (the sending environment adds its host)`,
   );
 
   const db = initializeDb(databaseName);
@@ -120,13 +120,10 @@ async function main() {
     typeof existing.emailNotifications === "object"
       ? (existing.emailNotifications as Record<string, string>)
       : null;
-  const result = applyMcBookingLanguage(
-    {
-      policy: typeof existing.policy === "string" ? existing.policy : "",
-      emailNotifications: emails,
-    },
-    options.database,
-  );
+  const result = applyMcBookingLanguage({
+    policy: typeof existing.policy === "string" ? existing.policy : "",
+    emailNotifications: emails,
+  });
 
   if (result.errors.length > 0) {
     console.error("❌ Refusing to write. The stored copy does not match:");

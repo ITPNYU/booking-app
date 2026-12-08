@@ -1,7 +1,7 @@
+import { REQUEST_DASHBOARD_PATH } from "@/lib/tenant/bookingToolLinks";
 import {
   applyMcBookingLanguage,
   MC_POLICY_HTML,
-  requestDashboardUrl,
   requestedUserEmail,
 } from "@/lib/tenant/mcBookingLanguage";
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const current = {
 
 describe("applyMcBookingLanguage", () => {
   it("updates the policy modal, Requested email, Approved check-in, and No Show opening", () => {
-    const result = applyMcBookingLanguage(current, "production");
+    const result = applyMcBookingLanguage(current);
 
     expect(result.errors).toEqual([]);
     expect(result.changes).toEqual([
@@ -50,9 +50,7 @@ describe("applyMcBookingLanguage", () => {
     expect(result.policy).toContain("mediacommons.reservations@nyu.edu");
     expect(result.policy).not.toContain("medicommons.reservations@nyu.edu");
 
-    expect(result.emailNotifications.requestedUser).toBe(
-      requestedUserEmail("production"),
-    );
+    expect(result.emailNotifications.requestedUser).toBe(requestedUserEmail());
     expect(result.emailNotifications.requestedUser).toContain(
       "Here is what each status means:",
     );
@@ -60,14 +58,9 @@ describe("applyMcBookingLanguage", () => {
       "<b>Pre-approved:</b>",
     );
     expect(result.emailNotifications.requestedUser).toContain(
-      requestDashboardUrl("production"),
+      `href="${REQUEST_DASHBOARD_PATH}"`,
     );
-    expect(result.emailNotifications.requestedUser).not.toContain(
-      "development-dot-",
-    );
-    expect(result.emailNotifications.requestedUser).not.toContain(
-      "staging-dot-",
-    );
+    expect(result.emailNotifications.requestedUser).not.toContain("appspot.com");
 
     expect(result.emailNotifications.approvedUser).toContain(
       "For events in the 1201 Seminar Room or 202 Lecture Hall, you can go directly to the room without checking in.",
@@ -89,24 +82,20 @@ describe("applyMcBookingLanguage", () => {
     expect(result.emailNotifications.declined).toBe("Leave this alone.");
   });
 
-  it("uses the staging and development dashboard hosts", () => {
-    const staging = applyMcBookingLanguage(current, "staging");
-    const development = applyMcBookingLanguage(current, "development");
+  it("stores a relative dashboard path instead of an environment host", () => {
+    const result = applyMcBookingLanguage(current);
 
-    expect(staging.emailNotifications.requestedUser).toContain(
-      "https://staging-dot-flowing-mantis-389917.uc.r.appspot.com/mc/my-bookings",
+    expect(result.emailNotifications.requestedUser).toContain(
+      'href="/mc/my-bookings"',
     );
-    expect(development.emailNotifications.requestedUser).toContain(
-      "https://development-dot-flowing-mantis-389917.uc.r.appspot.com/mc/my-bookings",
-    );
-    expect(staging.emailNotifications.requestedUser).not.toContain("/mc/admin");
-    expect(staging.emailNotifications.requestedUser).not.toContain(
-      `href="${requestDashboardUrl("production")}"`,
+    expect(result.emailNotifications.requestedUser).not.toContain("/mc/admin");
+    expect(result.emailNotifications.requestedUser).not.toContain(
+      "flowing-mantis-389917",
     );
   });
 
   it("rewrites an admin dashboard link to My Bookings", () => {
-    const updated = applyMcBookingLanguage(current, "production");
+    const updated = applyMcBookingLanguage(current);
     const withAdminLink = {
       ...updated,
       emailNotifications: {
@@ -118,32 +107,48 @@ describe("applyMcBookingLanguage", () => {
       },
     };
 
-    const result = applyMcBookingLanguage(withAdminLink, "production");
+    const result = applyMcBookingLanguage(withAdminLink);
 
     expect(result.errors).toEqual([]);
     expect(result.changes).toEqual(["emailNotifications.requestedUser"]);
     expect(result.emailNotifications.requestedUser).toContain(
-      `href="${requestDashboardUrl("production")}"`,
+      `href="${REQUEST_DASHBOARD_PATH}"`,
     );
     expect(result.emailNotifications.requestedUser).not.toContain("/mc/admin");
   });
 
-  it("rewrites a production dashboard link when updating another environment", () => {
-    const production = applyMcBookingLanguage(current, "production");
-    const development = applyMcBookingLanguage(production, "development");
+  it("rewrites a synced environment host back to the relative dashboard path", () => {
+    const updated = applyMcBookingLanguage(current);
+    for (const host of [
+      "https://development-dot-flowing-mantis-389917.uc.r.appspot.com",
+      "https://staging-dot-flowing-mantis-389917.uc.r.appspot.com",
+      "https://flowing-mantis-389917.uc.r.appspot.com",
+    ]) {
+      const withHost = {
+        ...updated,
+        emailNotifications: {
+          ...updated.emailNotifications,
+          requestedUser: updated.emailNotifications.requestedUser.replace(
+            `href="${REQUEST_DASHBOARD_PATH}"`,
+            `href="${host}${REQUEST_DASHBOARD_PATH}"`,
+          ),
+        },
+      };
 
-    expect(development.changes).toEqual(["emailNotifications.requestedUser"]);
-    expect(development.emailNotifications.requestedUser).toContain(
-      `href="${requestDashboardUrl("development")}"`,
-    );
-    expect(development.emailNotifications.requestedUser).not.toContain(
-      `href="${requestDashboardUrl("production")}"`,
-    );
+      const result = applyMcBookingLanguage(withHost);
+
+      expect(result.errors).toEqual([]);
+      expect(result.changes).toEqual(["emailNotifications.requestedUser"]);
+      expect(result.emailNotifications.requestedUser).toContain(
+        `href="${REQUEST_DASHBOARD_PATH}"`,
+      );
+      expect(result.emailNotifications.requestedUser).not.toContain(host);
+    }
   });
 
   it("does nothing when the schema already has the new copy", () => {
-    const updated = applyMcBookingLanguage(current, "production");
-    const again = applyMcBookingLanguage(updated, "production");
+    const updated = applyMcBookingLanguage(current);
+    const again = applyMcBookingLanguage(updated);
 
     expect(again.errors).toEqual([]);
     expect(again.changes).toEqual([]);
@@ -152,17 +157,14 @@ describe("applyMcBookingLanguage", () => {
   });
 
   it("refuses to write when the stored sentence has drifted", () => {
-    const result = applyMcBookingLanguage(
-      {
-        policy: "<p>Something else entirely.</p>",
-        emailNotifications: {
-          requestedUser: "A custom requested message.",
-          approvedUser: "A custom approval message.",
-          noShow: "A custom no show message with ${violationCount}.",
-        },
+    const result = applyMcBookingLanguage({
+      policy: "<p>Something else entirely.</p>",
+      emailNotifications: {
+        requestedUser: "A custom requested message.",
+        approvedUser: "A custom approval message.",
+        noShow: "A custom no show message with ${violationCount}.",
       },
-      "production",
-    );
+    });
 
     expect(result.changes).toEqual([]);
     expect(result.errors).toEqual([
