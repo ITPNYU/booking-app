@@ -250,37 +250,15 @@ const testDatabaseConnection = async (db, databaseName) => {
   }
 };
 
-// Same in-app links as lib/tenant/bookingToolLinks.ts. Tenant schemas are
-// copied between environments, so a dashboard href must not keep the source host.
-const relativizeBookingToolLinks = (html) =>
-  html.replace(
-    /href=(["'])(?:https:\/\/(?:development-dot-|staging-dot-)?flowing-mantis-389917\.uc\.r\.appspot\.com)?(\/[a-z][a-z0-9-]{0,30}\/(?:my-bookings|admin))\1/gi,
-    (_match, quote, path) => `href=${quote}${path}${quote}`,
-  );
-
-const relativizeTenantSchemaLinks = (data) => {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
-  const emails = data.emailNotifications;
-  if (!emails || typeof emails !== "object" || Array.isArray(emails)) {
-    return data;
-  }
-  const nextEmails = { ...emails };
-  let changed = false;
-  for (const [key, value] of Object.entries(nextEmails)) {
-    if (typeof value !== "string") continue;
-    const next = relativizeBookingToolLinks(value);
-    if (next !== value) {
-      nextEmails[key] = next;
-      changed = true;
-    }
-  }
-  if (!changed) return data;
-  return { ...data, emailNotifications: nextEmails };
-};
+// Shared with lib/tenant/bookingToolLinks.ts. Tenant schemas are copied
+// between environments, so a dashboard href must not keep the source host.
+const {
+  relativizeSchemaBookingLinks,
+} = require("../lib/tenant/bookingToolLinksCore");
 
 const documentForTarget = (targetCollection, data) =>
   targetCollection === "tenantSchema"
-    ? relativizeTenantSchemaLinks(data)
+    ? relativizeSchemaBookingLinks(data)
     : data;
 
 // Copy collection from source to target database

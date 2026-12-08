@@ -1,4 +1,9 @@
 import { getBookingToolDeployUrl } from "@/components/src/server/ui";
+import {
+  inAppHref,
+  relativizeBookingToolLinks as relativizeHtml,
+  relativizeSchemaBookingLinks as relativizeSchema,
+} from "./bookingToolLinksCore";
 
 /**
  * Root-relative My Bookings page for the person who submitted a request.
@@ -9,9 +14,6 @@ import { getBookingToolDeployUrl } from "@/components/src/server/ui";
  * environment would keep sending people there.
  */
 export const REQUEST_DASHBOARD_PATH = "/mc/my-bookings";
-
-const inAppHref = () =>
-  /href=(["'])(?:https:\/\/(?:development-dot-|staging-dot-)?flowing-mantis-389917\.uc\.r\.appspot\.com)?(\/[a-z][a-z0-9-]{0,30}\/(?:my-bookings|admin))\1/gi;
 
 /** Host of the deployment that is sending mail. */
 export const currentBookingToolOrigin = (): string => {
@@ -26,10 +28,7 @@ export const currentBookingToolOrigin = (): string => {
  * as they are.
  */
 export const relativizeBookingToolLinks = (html: string): string =>
-  html.replace(
-    inAppHref(),
-    (_match, quote: string, path: string) => `href=${quote}${path}${quote}`,
-  );
+  relativizeHtml(html);
 
 /** Point in-app links at the environment that is sending the email. */
 export const absolutizeBookingToolLinks = (
@@ -44,29 +43,8 @@ export const absolutizeBookingToolLinks = (
   );
 };
 
-export const relativizeSchemaBookingLinks = <T>(schema: T): T => {
-  if (!schema || typeof schema !== "object") return schema;
-  const record = schema as Record<string, unknown>;
-  const emails = record.emailNotifications;
-  if (!emails || typeof emails !== "object" || Array.isArray(emails)) {
-    return schema;
-  }
-
-  const nextEmails: Record<string, unknown> = {
-    ...(emails as Record<string, unknown>),
-  };
-  let changed = false;
-  for (const [key, value] of Object.entries(nextEmails)) {
-    if (typeof value !== "string") continue;
-    const next = relativizeBookingToolLinks(value);
-    if (next !== value) {
-      nextEmails[key] = next;
-      changed = true;
-    }
-  }
-  if (!changed) return schema;
-  return { ...record, emailNotifications: nextEmails } as T;
-};
+export const relativizeSchemaBookingLinks = <T>(schema: T): T =>
+  relativizeSchema(schema);
 
 /**
  * Rewrite string fields in an email-notification object.
