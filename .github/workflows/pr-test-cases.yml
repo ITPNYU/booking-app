@@ -235,11 +235,15 @@ jobs:
             dev, staging, and prod. A PR that ships new values for existing
             keys (policy text, email wording, code lists) through a script or
             by hand counts too.
-            Report it in two fields. "schema_apply" is the instruction the
-            author must carry out in every environment, one sentence naming
-            the keys, the tenants, and how to apply them, for example
-            "add resources[].autoCloseout to the mc and itp documents." It
-            becomes a checkbox the author has to tick, so it must be the
+            Report it in two fields. "schema_apply" says what has to change
+            in every environment, one sentence naming the keys and the
+            tenants, for example
+            "add resources[].autoCloseout to the mc and itp documents." Say
+            what changes, never how to apply it. Schema changes are applied
+            by hand in the schema editor, and the posted comment already
+            says so. Do not tell the author to run a script, an npm command,
+            or any other command, even when the PR itself adds one for this.
+            It becomes a checkbox the author has to tick, so it must be the
             empty string whenever no document in any environment has to
             change, for example an optional key the code fills with a
             default. "schema_note" is where any explanation goes, including
