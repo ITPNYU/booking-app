@@ -688,4 +688,111 @@ describe("formatServicesDescriptionHtml", () => {
     expect(html).toContain("<h4>103 The Garage</h4>");
     expect(html).not.toContain("<h4>230 SAI Studio</h4>");
   });
+
+  describe("staffing label comes from the booked room (#1728)", () => {
+    const audioStaffing = (a1Label: string, diyLabel: string) => ({
+      staffing: {
+        label: "Staffing",
+        sections: {
+          audio: {
+            label: "Audio",
+            mode: "radio" as const,
+            options: [
+              { value: "AUDIO_TECH_DIY", label: diyLabel },
+              { value: "AUDIO_TECH_A1", label: a1Label },
+            ],
+          },
+        },
+      },
+    });
+    const garageA1: ServiceResourceLike = {
+      resourceId: "103",
+      name: "The Garage",
+      services: audioStaffing(
+        "Audio Tech - A1 Live Sound Engineer*",
+        "No Technician / Plug & Play AV",
+      ),
+    };
+    const studioA1: ServiceResourceLike = {
+      resourceId: "230",
+      name: "SAI Studio",
+      services: audioStaffing(
+        "Audio Tech - Recording Engineer*",
+        "No Technician / Plug & Play Audio",
+      ),
+    };
+    // 230 sits before 103 in the production schema.
+    const schemaOrder = [studioA1, garageA1];
+
+    const staffingValue = (
+      booking: { roomId: string; staffingServices: string },
+      resources: ServiceResourceLike[] = schemaOrder,
+    ) =>
+      getBookingServicesByRoom(booking, resources)
+        .rooms.flatMap((room) => room.rows)
+        .find((row) => row.key === "staffing")?.value;
+
+    it("shows the 103 label on a 103 booking even though 230 comes first", () => {
+      expect(
+        staffingValue({ roomId: "103", staffingServices: "AUDIO_TECH_A1" }),
+      ).toBe("Audio Tech - A1 Live Sound Engineer*");
+      expect(
+        staffingValue({ roomId: "103", staffingServices: "AUDIO_TECH_DIY" }),
+      ).toBe("No Technician / Plug & Play AV");
+    });
+
+    it("shows the 230 label on a 230 booking whatever the schema order", () => {
+      for (const resources of [schemaOrder, [garageA1, studioA1]]) {
+        expect(
+          staffingValue(
+            { roomId: "230", staffingServices: "AUDIO_TECH_A1" },
+            resources,
+          ),
+        ).toBe("Audio Tech - Recording Engineer*");
+      }
+    });
+
+    it("uses the first booked room when several booked rooms define the value", () => {
+      expect(
+        staffingValue({ roomId: "103, 230", staffingServices: "AUDIO_TECH_A1" }),
+      ).toBe("Audio Tech - A1 Live Sound Engineer*");
+    });
+
+    it("falls back to another room when the booked room no longer has the value", () => {
+      const garageWithoutA1: ServiceResourceLike = {
+        ...garageA1,
+        services: {
+          staffing: {
+            label: "Staffing",
+            sections: {
+              audio: {
+                label: "Audio",
+                mode: "radio",
+                options: [
+                  { value: "AUDIO_TECH_DIY", label: "No Technician" },
+                ],
+              },
+            },
+          },
+        },
+      };
+      expect(
+        staffingValue(
+          { roomId: "103", staffingServices: "AUDIO_TECH_A1" },
+          [studioA1, garageWithoutA1],
+        ),
+      ).toBe("Audio Tech - Recording Engineer*");
+    });
+
+    it("carries the booked room's label into the calendar description", () => {
+      const html = formatServicesDescriptionHtml(
+        getBookingServicesByRoom(
+          { roomId: "103", staffingServices: "AUDIO_TECH_A1" },
+          schemaOrder,
+        ),
+      );
+      expect(html).toContain("Audio Tech - A1 Live Sound Engineer*");
+      expect(html).not.toContain("Recording Engineer");
+    });
+  });
 });

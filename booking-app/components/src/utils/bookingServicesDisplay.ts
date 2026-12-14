@@ -171,6 +171,7 @@ export function getBookingServicesByRoom(
     booking.staffingServices,
     booking.staffingServicesDetails,
     resources,
+    rooms,
   );
 
   const setupMap = stringMap(booking.roomSetupByRoom);
@@ -729,23 +730,27 @@ function formatSecurityValue(
 function formatStaffingServiceDisplay(
   value: string,
   resources: ServiceResourceLike[],
+  bookedRooms: ServiceResourceLike[],
 ): string {
   const trimmed = value.trim();
   if (!trimmed) return trimmed;
   if (trimmed in StaffingServices) {
     return StaffingServices[trimmed as keyof typeof StaffingServices];
   }
-  return getStaffingServiceLabel(resources, trimmed);
+  return getStaffingServiceLabel(resources, trimmed, bookedRooms);
 }
 
 function formatStaffingRow(
   services: string | undefined,
   details: string | undefined,
   resources: ServiceResourceLike[],
+  bookedRooms: ServiceResourceLike[],
 ): string | undefined {
   const labels = String(services ?? "")
     .split(",")
-    .map((service) => formatStaffingServiceDisplay(service, resources))
+    .map((service) =>
+      formatStaffingServiceDisplay(service, resources, bookedRooms),
+    )
     .filter((service) => !isBlankDisplayValue(service));
   const detailText = meaningfulText(details);
   if (labels.length === 0 && !detailText) return undefined;
