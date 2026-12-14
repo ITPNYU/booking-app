@@ -55,3 +55,7 @@ booking-app/docs/agents/triage-labels.md
 booking-app/docs/agents/issue-tracker.md
 booking-app/docs/agents/domain.md
 booking-app/AGENTS.md
+
+# Python bytecode from running .github/scripts locally
+__pycache__/
+*.pyc
