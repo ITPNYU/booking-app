@@ -114,8 +114,12 @@ def render(data: dict, author: str) -> str:
     if schema:
         # A deploy does not touch the tenantSchema documents, so the author
         # applies the change to each environment by hand and says so here.
+        # "By hand" is fixed wording, not left to the model: a script writes
+        # to Firestore directly and skips the validation the editor runs on
+        # save.
         lines.append(
             f"- [ ] **Schema applied to every environment.** This PR needs a tenant schema change: {schema} "
+            "Apply it by hand in the schema editor, not with a script, so the editor's validation runs. "
             "I applied it to the dev, staging, and prod `tenantSchema` documents."
         )
     return "\n".join(lines)
