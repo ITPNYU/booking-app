@@ -115,28 +115,39 @@ export function needsGenericSetupSwitch(
 
 /**
  * Resolve a stored staffing option value (e.g. `LIGHTING_TECH_DIY`) to its
- * label using the tenant resources' staffing configs. Falls back to the raw
- * value when no resource defines it.
+ * label. The same value can carry a different label in each room, so the
+ * booked rooms are searched first, in booking order. Other resources are a
+ * fallback for a value the booked rooms no longer define. Falls back to the
+ * raw value when no resource defines it.
  */
 export function getStaffingServiceLabel(
   resources: ServiceResourceLike[],
   value: string,
+  bookedResources: ServiceResourceLike[] = [],
 ): string {
   const target = value.trim();
   if (!target) return value;
-  for (const resource of resources) {
-    const staffing = getResourceServicesConfig(resource).staffing;
-    if (!staffing) continue;
-    for (const section of Object.values(staffing.sections ?? {})) {
-      const found =
-        section.options?.find((o) => o.value === target) ??
-        section.services?.find((s) => s.value === target);
-      if (found?.label) return found.label;
-    }
-    const flat = staffing.staffingOptions?.find((o) => o.value === target);
-    if (flat?.label) return flat.label;
+  for (const resource of [...bookedResources, ...resources]) {
+    const label = staffingLabelInResource(resource, target);
+    if (label) return label;
   }
   return value;
+}
+
+function staffingLabelInResource(
+  resource: ServiceResourceLike,
+  target: string,
+): string | undefined {
+  const staffing = getResourceServicesConfig(resource).staffing;
+  if (!staffing) return undefined;
+  for (const section of Object.values(staffing.sections ?? {})) {
+    const found =
+      section.options?.find((o) => o.value === target) ??
+      section.services?.find((s) => s.value === target);
+    if (found?.label) return found.label;
+  }
+  const flat = staffing.staffingOptions?.find((o) => o.value === target);
+  return flat?.label || undefined;
 }
 
 /**
