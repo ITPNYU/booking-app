@@ -1,8 +1,5 @@
 import { BookingRow, PageContextLevel } from "@/components/src/types";
-import {
-  canAccessWebCheckoutCart,
-  isWebCheckoutContextAllowed,
-} from "@/components/src/utils/bookingMemoAccess";
+import { canViewWebCheckoutCart } from "@/components/src/utils/bookingMemoAccess";
 import { Box, Typography } from "@mui/material";
 import { useContext } from "react";
 import { DatabaseContext } from "../Provider";
@@ -22,13 +19,17 @@ export default function EquipmentCartDisplay({
   const { pagePermission } = useContext(DatabaseContext);
   const { detailsModal } = useTenantSchema();
 
-  // Same gate as MoreInfoModal's WebCheckout section: the tenant's
-  // detailsModal.showWebCheckout must be on, and both the page context and the
-  // caller's role must be in webCheckoutViewRoles (or webCheckoutEditRoles).
+  // Same rule as MoreInfoModal's WebCheckout section: staff pages follow the
+  // tenant's detailsModal WebCheckout roles, and My Bookings shows the
+  // requester their own assigned cart.
   const canShowCartNumber =
     Boolean(detailsModal) &&
-    isWebCheckoutContextAllowed(detailsModal, pageContext, "view") &&
-    canAccessWebCheckoutCart(detailsModal, pagePermission, "view");
+    canViewWebCheckoutCart(
+      detailsModal,
+      pageContext,
+      pagePermission,
+      Boolean(booking.webcheckoutCartNumber),
+    );
 
   // The column shows the WebCheckout cart number, clickable to open the
   // booking, and stays empty when there is none or the caller can't see it.

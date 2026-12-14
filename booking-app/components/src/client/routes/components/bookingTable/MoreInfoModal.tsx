@@ -23,6 +23,7 @@ import { BOOKING_MEMO_MAX_LEN } from "@/components/src/constants/bookingMemo";
 import {
   canAccessMemo,
   canAccessWebCheckoutCart,
+  canViewWebCheckoutCart,
   isMemoContextAllowed,
   isWebCheckoutContextAllowed,
 } from "@/components/src/utils/bookingMemoAccess";
@@ -256,16 +257,12 @@ export default function MoreInfoModal({
     // Show WebCheckout section to detailsModal.webCheckoutViewRoles (and
     // edit roles) on their own pages. In USER context, show read-only cart
     // details when a cart is assigned.
-    const canViewWebCheckout =
-      (isWebCheckoutContextAllowed(schema.detailsModal, pageContext, "view") &&
-        canAccessWebCheckoutCart(
-          schema.detailsModal,
-          pagePermission,
-          "view",
-        )) ||
-      (schema.detailsModal.showWebCheckout &&
-        pageContext === PageContextLevel.USER &&
-        Boolean(booking.webcheckoutCartNumber));
+    const canViewWebCheckout = canViewWebCheckoutCart(
+      schema.detailsModal,
+      pageContext,
+      pagePermission,
+      Boolean(booking.webcheckoutCartNumber),
+    );
 
     if (!canViewWebCheckout) {
       return null;
