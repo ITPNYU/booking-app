@@ -431,17 +431,6 @@ async function navigateAndWait(page: Page) {
     waitUntil: "domcontentloaded",
   });
   await page.waitForLoadState("networkidle");
-  await page.waitForFunction(
-    () =>
-      typeof (window as any).__applyMockBookingsOverrides === "function"
-  );
-  await page.evaluate(() => {
-    if (
-      typeof (window as any).__applyMockBookingsOverrides === "function"
-    ) {
-      (window as any).__applyMockBookingsOverrides();
-    }
-  });
 }
 
 async function refreshBookingsAndReload(page: Page) {
@@ -449,17 +438,10 @@ async function refreshBookingsAndReload(page: Page) {
     waitUntil: "domcontentloaded",
   });
   await page.waitForLoadState("networkidle");
-  await page.waitForFunction(
-    () =>
-      typeof (window as any).__applyMockBookingsOverrides === "function"
-  );
 
   await page.evaluate(async () => {
     if (typeof (window as any).__refreshMockBookings === "function") {
       await (window as any).__refreshMockBookings();
-    }
-    if (typeof (window as any).__applyMockBookingsOverrides === "function") {
-      (window as any).__applyMockBookingsOverrides();
     }
   });
 

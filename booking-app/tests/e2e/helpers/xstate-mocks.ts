@@ -95,15 +95,6 @@ export function serializeGenericRecord(record: any) {
 }
 
 /**
- * Historical no-op. Overrides used to be injected by rewriting webpack module
- * exports, which required forcing `configurable: true` on their property
- * descriptors. The app now reads overrides straight off `window` (see
- * lib/e2e/clientOverrides.ts), so no descriptor tampering is needed. Kept as
- * an exported function so existing tests don't need to change.
- */
-export async function registerDefinePropertyInterceptor(_page: Page) {}
-
-/**
  * Checks if a table/collection name refers to bookings (not bookingTypes or bookingLogs).
  * Use inside initScripts by inlining this logic.
  */
@@ -116,37 +107,8 @@ export function isBookingsTable(normalizedTableName: string): boolean {
 }
 
 /**
- * Compatibility shim. Tests set their override functions on `window` (e.g.
- * `window.clientFetchAllDataFromCollection = ...`) via addInitScript; the
- * app's client fetchers consult `window.<exportName>` on every call in test
- * builds (see lib/e2e/clientOverrides.ts), so the overrides are live the
- * moment they are assigned — no bundler runtime patching required. This
- * helper only keeps the `__applyMockBookingsOverrides` /
- * `__isMockPatchApplied` window API that existing tests still invoke.
- *
- * @param exports - Names of window properties tests intend to override.
- *   Defaults to ['clientFetchAllDataFromCollection'].
- */
-export async function registerWebpackPatcher(
-  page: Page,
-  options: { exports?: string[] } = {},
-) {
-  const exportNames = options.exports ?? [
-    "clientFetchAllDataFromCollection",
-  ];
-
-  await page.addInitScript((exportNames: string[]) => {
-    (window as any).__applyMockBookingsOverrides = () => {};
-    (window as any).__isMockPatchApplied = () =>
-      exportNames.some(
-        (name) => typeof (window as any)[name] === "function",
-      );
-  }, exportNames);
-}
-
-/**
  * Shared helper that registers the mock bookings feed for xstate E2E tests.
- * Sets up route interception, webpack module patching, and data fetching overrides.
+ * Sets up route interception and data fetching overrides.
  */
 export async function registerMockBookingsFeed(
   page: Page,
@@ -203,8 +165,6 @@ export async function registerMockBookingsFeed(
       body: JSON.stringify(payload),
     });
   });
-
-  await registerDefinePropertyInterceptor(page);
 
   await page.addInitScript(
     ({
@@ -417,12 +377,6 @@ export async function registerMockBookingsFeed(
       ) => {
         return await overrideClientGetDataById(calendarEventId);
       };
-
-      // Back-compat shims: overrides now take effect as soon as they are set
-      // on window, but older tests still invoke these before acting.
-      (window as any).__applyMockBookingsOverrides = () => {};
-      (window as any).__isMockPatchApplied = () =>
-        typeof (window as any).clientFetchAllDataFromCollection === "function";
     },
     {
       timestampFields: TIMESTAMP_FIELDS_WITH_BY,

@@ -15,7 +15,6 @@ import {
   TIMESTAMP_FIELDS_WITH_BY,
   createTimestamp,
   serializeBookingRecord,
-  registerDefinePropertyInterceptor,
 } from "./helpers/xstate-mocks";
 
 const BASE_URL =
@@ -376,8 +375,6 @@ async function registerMockBookingsFeed(page: Page) {
     }
   }
 
-  await registerDefinePropertyInterceptor(page);
-
   await page.addInitScript(
     ({ timestampFields, bookings, serviceEmail }) => {
       const makeTimestamp = (value: string | null | undefined) => {
@@ -508,109 +505,6 @@ async function registerMockBookingsFeed(page: Page) {
         }
 
         return [];
-      };
-
-      const overrideClientGetDataByCalendarEventId = async (
-        calendarEventId: string
-      ) => {
-        const bookings = await ensureBookings();
-        const match = bookings.find(
-          (booking: any) => booking.calendarEventId === calendarEventId
-        );
-        if (!match) return null;
-        return {
-          id: match.id ?? match.calendarEventId,
-          ...match,
-        };
-      };
-
-      const overrideMap: Record<string, Function | undefined> = {
-        clientFetchAllDataFromCollection: (window as any)
-          .clientFetchAllDataFromCollection,
-        getPaginatedData: (window as any).getPaginatedData,
-        clientGetDataByCalendarEventId: async (
-          _tableName: any,
-          calendarEventId: string,
-          _tenant?: string
-        ) => {
-          return await overrideClientGetDataByCalendarEventId(calendarEventId);
-        },
-      };
-
-      // Extract __webpack_require__ via the webpackChunk push trick
-      // and patch module exports
-      const patchWebpackModules = () => {
-        const chunk = (window as any).webpackChunk_N_E;
-        if (!chunk) return false;
-
-        let wpRequire: any;
-        try {
-          chunk.push([
-            ["__e2e_mock_" + Date.now()],
-            {},
-            (req: any) => {
-              wpRequire = req;
-            },
-          ]);
-        } catch (_) {
-          return false;
-        }
-
-        if (!wpRequire?.c) return false;
-
-        let patched = false;
-        Object.values(wpRequire.c).forEach((mod: any) => {
-          if (
-            mod?.exports &&
-            typeof mod.exports === "object" &&
-            mod.exports !== null
-          ) {
-            for (const [key, fn] of Object.entries(overrideMap)) {
-              if (key in mod.exports && fn) {
-                try {
-                  Object.defineProperty(mod.exports, key, {
-                    value: fn,
-                    writable: true,
-                    configurable: true,
-                    enumerable: true,
-                  });
-                  patched = true;
-                } catch (_) {
-                  try {
-                    mod.exports[key] = fn;
-                    patched = true;
-                  } catch (_) {}
-                }
-              }
-            }
-          }
-        });
-        return patched;
-      };
-
-      // Proactively patch webpack modules as soon as they're available
-      // This runs before React effects fire, ensuring overrides are in place
-      const _earlyPatchId = setInterval(() => {
-        try {
-          if (patchWebpackModules()) {
-            clearInterval(_earlyPatchId);
-          }
-        } catch (_) {}
-      }, 2);
-      setTimeout(() => clearInterval(_earlyPatchId), 10000);
-
-      try {
-        patchWebpackModules();
-      } catch (_err) {
-        // ignore sync errors
-      }
-
-      (window as any).__applyMockBookingsOverrides = () => {
-        try {
-          patchWebpackModules();
-        } catch (_err) {
-          // ignore sync errors
-        }
       };
 
       if (Array.isArray(bookings) && bookings.length > 0) {
@@ -804,18 +698,6 @@ test.describe("Service decline flows (mocked Firestore)", () => {
 
     await page.waitForFunction(
       () =>
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-    );
-    await page.evaluate(() => {
-      if (
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-      ) {
-        (window as any).__applyMockBookingsOverrides();
-      }
-    });
-
-    await page.waitForFunction(
-      () =>
         Array.isArray((window as any).__mockBookings) &&
         (window as any).__mockBookings.length > 0,
       { timeout: 15_000 }
@@ -854,18 +736,6 @@ test.describe("Service decline flows (mocked Firestore)", () => {
 
     await page.waitForFunction(
       () =>
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-    );
-    await page.evaluate(() => {
-      if (
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-      ) {
-        (window as any).__applyMockBookingsOverrides();
-      }
-    });
-
-    await page.waitForFunction(
-      () =>
         Array.isArray((window as any).__mockBookings) &&
         (window as any).__mockBookings.length > 0,
       { timeout: 15_000 }
@@ -883,7 +753,7 @@ test.describe("Service decline flows (mocked Firestore)", () => {
       .first();
     await bookingRow.waitFor({ state: "visible", timeout: 15_000 });
 
-    // Wait for combobox to appear (requires webpack patching + React effect)
+    // Wait for combobox to appear (rendered by a React effect)
     const combobox = bookingRow.locator('[role="combobox"]');
     await combobox.waitFor({ state: "visible", timeout: 15_000 });
 
@@ -960,18 +830,6 @@ test.describe("Service decline flows (mocked Firestore)", () => {
 
     await page.waitForFunction(
       () =>
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-    );
-    await page.evaluate(() => {
-      if (
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-      ) {
-        (window as any).__applyMockBookingsOverrides();
-      }
-    });
-
-    await page.waitForFunction(
-      () =>
         Array.isArray((window as any).__mockBookings) &&
         (window as any).__mockBookings.length > 0,
       { timeout: 15_000 }
@@ -989,7 +847,7 @@ test.describe("Service decline flows (mocked Firestore)", () => {
       .first();
     await bookingRow.waitFor({ state: "visible", timeout: 15_000 });
 
-    // Wait for combobox to appear (requires webpack patching + React effect)
+    // Wait for combobox to appear (rendered by a React effect)
     const combobox = bookingRow.locator('[role="combobox"]');
     await combobox.waitFor({ state: "visible", timeout: 15_000 });
 

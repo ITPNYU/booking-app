@@ -1,10 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
 import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
-import {
   selectRole,
   selectTimeSlot,
   fillBookingForm,
@@ -96,7 +92,6 @@ test.describe("Edit Booking Flow", () => {
 
   test.fixme("submit edit calls PUT /api/bookings/edit", async ({ page }) => {
     await registerBookingMocks(page);
-    await registerDefinePropertyInterceptor(page);
 
     const mockBooking = createMockExistingBooking();
 
@@ -168,13 +163,6 @@ test.describe("Edit Booking Flow", () => {
       },
       { booking: mockBooking },
     );
-
-    await registerWebpackPatcher(page, {
-      exports: [
-        "clientFetchAllDataFromCollection",
-        "clientGetDataByCalendarEventId",
-      ],
-    });
 
     // Mock PUT /api/bookings/edit
     await page.route("**/api/bookings/edit", async (route) => {

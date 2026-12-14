@@ -16,7 +16,6 @@ import {
   createTimestamp,
   serializeBookingRecord,
   serializeGenericRecord,
-  registerDefinePropertyInterceptor,
 } from "./helpers/xstate-mocks";
 
 const BASE_URL =
@@ -307,8 +306,6 @@ async function registerMockBookingsFeed(page: Page) {
     });
   });
 
-  await registerDefinePropertyInterceptor(page);
-
   await page.addInitScript(
     ({
       timestampFields,
@@ -497,105 +494,6 @@ async function registerMockBookingsFeed(page: Page) {
 
       void loadBookings().catch(() => {});
 
-      const overrideClientGetDataById = async (calendarEventId: string) => {
-        const bookings = await ensureBookings();
-        const match = bookings.find(
-          (booking: any) => booking.calendarEventId === calendarEventId
-        );
-        if (!match) return null;
-        return {
-          id: match.id ?? match.calendarEventId,
-          ...match,
-        };
-      };
-
-      const overrideMap: Record<string, Function | undefined> = {
-        clientFetchAllDataFromCollection: (window as any)
-          .clientFetchAllDataFromCollection,
-        getPaginatedData: (window as any).getPaginatedData,
-        clientGetDataByCalendarEventId: async (
-          _tableName: any,
-          calendarEventId: string,
-          _tenant?: string
-        ) => {
-          return await overrideClientGetDataById(calendarEventId);
-        },
-      };
-
-      // Extract __webpack_require__ via the webpackChunk push trick
-      // and patch module exports
-      const patchWebpackModules = () => {
-        const chunk = (window as any).webpackChunk_N_E;
-        if (!chunk) return false;
-
-        let wpRequire: any;
-        try {
-          chunk.push([
-            ["__e2e_mock_" + Date.now()],
-            {},
-            (req: any) => {
-              wpRequire = req;
-            },
-          ]);
-        } catch (_) {
-          return false;
-        }
-
-        if (!wpRequire?.c) return false;
-
-        let patched = false;
-        Object.values(wpRequire.c).forEach((mod: any) => {
-          if (
-            mod?.exports &&
-            typeof mod.exports === "object" &&
-            mod.exports !== null
-          ) {
-            for (const [key, fn] of Object.entries(overrideMap)) {
-              if (key in mod.exports && fn) {
-                try {
-                  Object.defineProperty(mod.exports, key, {
-                    value: fn,
-                    writable: true,
-                    configurable: true,
-                    enumerable: true,
-                  });
-                  patched = true;
-                } catch (_) {
-                  try {
-                    mod.exports[key] = fn;
-                    patched = true;
-                  } catch (_) {}
-                }
-              }
-            }
-          }
-        });
-        return patched;
-      };
-
-      // Proactively patch webpack modules as soon as they're available
-      const _earlyPatchId = setInterval(() => {
-        try {
-          if (patchWebpackModules()) {
-            clearInterval(_earlyPatchId);
-          }
-        } catch (_) {}
-      }, 2);
-      setTimeout(() => clearInterval(_earlyPatchId), 10000);
-
-      try {
-        patchWebpackModules();
-      } catch (_err) {
-        // ignore sync errors
-      }
-
-      (window as any).__applyMockBookingsOverrides = () => {
-        try {
-          patchWebpackModules();
-        } catch (_err) {
-          // ignore sync errors
-        }
-      };
     },
     {
       timestampFields: TIMESTAMP_FIELDS_WITH_BY,
@@ -744,18 +642,6 @@ test.describe("Service closeout flows (mocked Firestore)", () => {
     });
     await page.waitForLoadState("networkidle");
 
-    await page.waitForFunction(
-      () =>
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-    );
-    await page.evaluate(() => {
-      if (
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-      ) {
-        (window as any).__applyMockBookingsOverrides();
-      }
-    });
-
     const bookingRow = page
       .locator('[role="row"]')
       .filter({ hasText: "Service Closeout Test Booking" })
@@ -830,18 +716,6 @@ test.describe("Service closeout flows (mocked Firestore)", () => {
       waitUntil: "domcontentloaded",
     });
     await page.waitForLoadState("networkidle");
-
-    await page.waitForFunction(
-      () =>
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-    );
-    await page.evaluate(() => {
-      if (
-        typeof (window as any).__applyMockBookingsOverrides === "function"
-      ) {
-        (window as any).__applyMockBookingsOverrides();
-      }
-    });
 
     const bookingRow = page
       .locator('[role="row"]')

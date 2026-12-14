@@ -1,10 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerItpBookingMocks } from "./helpers/itp-mock-routes";
 import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
-import {
   itpNavigateToRoleSelection,
   itpSelectRole,
   itpSelectTimeSlot,
@@ -15,7 +11,6 @@ test.describe("ITP Blackout Periods – booking blocked", () => {
     page,
   }) => {
     await registerItpBookingMocks(page);
-    await registerDefinePropertyInterceptor(page);
 
     // Inject blackout period covering tomorrow (all day) for room 408
     await page.addInitScript(() => {
@@ -61,8 +56,6 @@ test.describe("ITP Blackout Periods – booking blocked", () => {
         return [];
       };
     });
-
-    await registerWebpackPatcher(page);
 
     await itpNavigateToRoleSelection(page);
 
