@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
+import { expectSubmitPayload, waitForSubmit } from "./helpers/submit-payload";
 import { selectDropdown, selectTimeSlot } from "./helpers/test-utils";
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
@@ -98,7 +99,9 @@ test.describe("Booking Flow – complete reservation", () => {
     await page.locator("#bookingPolicy").check();
 
     // ── 6. Submit ──
+    const submit = waitForSubmit(page, "/api/bookings");
     await page.getByRole("button", { name: "Submit" }).click();
+    expectSubmitPayload("book", await submit);
 
     // ── 7. Confirmation page ──
     await page.waitForURL("**/mc/book/confirmation", { timeout: 15000 });
