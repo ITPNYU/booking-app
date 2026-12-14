@@ -6,7 +6,10 @@ name: PR Test Cases
 #      writes the test cases the author must run by hand, plus one more box
 #      when the PR needs a tenant schema change: "applied to dev, staging,
 #      prod". A trusted script posts them as one comment with a checkbox per
-#      case.
+#      case. A review request on a PR that has no test cases yet (it was
+#      opened before this workflow existed, or its first run failed) starts
+#      the same job, so the readiness comment never waits on test cases that
+#      nobody is generating.
 #   2. The commit status "Test cases" on the PR head mirrors that comment:
 #      pending until every box is ticked and the author has replied with a
 #      screenshot or video of the passing result. Requiring that status on
@@ -19,14 +22,16 @@ name: PR Test Cases
 # triggered by issue_comment runs with the default branch's privileges and
 # must never contain a job that checks out a PR head.
 #
-# Manual dispatch: generate test cases for a PR that predates this workflow,
+# Manual dispatch: generate test cases without waiting for a review request,
 # regenerate them after the PR changed direction, or waive the gate (hotfix,
 # Dependabot, fork PRs — runs that cannot use the Claude secret).
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, ready_for_review, reopened]
+    # review_requested: catches a PR that still has no test cases. The job
+    # stops before running Claude when the comment already exists.
+    types: [opened, ready_for_review, reopened, review_requested]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -52,8 +57,11 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.action != 'waive') ||
       (github.event_name == 'pull_request' &&
-       contains(fromJSON('["opened","ready_for_review","reopened"]'), github.event.action) &&
+       contains(fromJSON('["opened","ready_for_review","reopened","review_requested"]'), github.event.action) &&
+       (github.event.action != 'review_requested' ||
+        github.event.requested_reviewer.type != 'Bot') &&
        github.actor != 'dependabot[bot]' &&
+       github.event.pull_request.user.login != 'dependabot[bot]' &&
        github.event.pull_request.draft == false &&
        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
@@ -76,6 +84,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          REGENERATE: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'regenerate' }}
         run: |
           set -eo pipefail
           data=$(gh pr view "$NUMBER" -R "$REPO" \
@@ -96,14 +105,32 @@ jobs:
             echo "author=$(echo "$data" | jq -r '.author.login')"
             echo "eligible=$ELIGIBLE"
           } >> "$GITHUB_OUTPUT"
+          # Claude only runs when there is something to write: no test cases
+          # comment yet, or an explicit regenerate. Otherwise the post step
+          # keeps the existing comment and refreshes the status, which makes
+          # a review request on a PR that already has test cases cheap.
+          # A failed lookup counts as "no comment": the post step never
+          # replaces an existing comment unless REGENERATE is true.
+          GENERATE=false
           if [ "$ELIGIBLE" = "true" ]; then
+            EXISTING=$(gh api --paginate "/repos/$REPO/issues/$NUMBER/comments?per_page=100" \
+              --jq '[.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- pr-test-cases -->"))] | length' \
+              | awk '{ n += $1 } END { print n + 0 }') || EXISTING=0
+            if [ "$REGENERATE" = "true" ] || [ "$EXISTING" = "0" ]; then
+              GENERATE=true
+            else
+              echo "::notice::PR #$NUMBER already has test cases — keeping them."
+            fi
+          fi
+          echo "generate=$GENERATE" >> "$GITHUB_OUTPUT"
+          if [ "$GENERATE" = "true" ]; then
             gh api --method POST "/repos/$REPO/statuses/$SHA" \
               -f state=pending -f context="Test cases" \
               -f description="Generating test cases" > /dev/null
           fi
 
       - name: Checkout
-        if: steps.pr.outputs.eligible == 'true'
+        if: steps.pr.outputs.generate == 'true'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -113,7 +140,7 @@ jobs:
           ref: ${{ steps.pr.outputs.sha }}
 
       - name: Claude writes test cases
-        if: steps.pr.outputs.eligible == 'true'
+        if: steps.pr.outputs.generate == 'true'
         uses: anthropics/claude-code-action@36a69b6a90b850823f86de06fdfd56264772ad98 # v1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -242,7 +269,7 @@ jobs:
       # than one more rule in the writer's prompt. Fail-open: if this step
       # errors, the first pass's file is posted as is.
       - name: Claude removes cases the tests already cover
-        if: steps.pr.outputs.eligible == 'true'
+        if: steps.pr.outputs.generate == 'true'
         continue-on-error: true
         uses: anthropics/claude-code-action@36a69b6a90b850823f86de06fdfd56264772ad98 # v1
         with:
