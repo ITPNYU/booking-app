@@ -11,6 +11,7 @@ describe("Schema completeness", () => {
   it("an empty object fills every tenant field from the schema", () => {
     const parsed = tenantSchema.omit({ tenantId: true }).parse({});
     expect(parsed).toEqual(defaultScheme);
+    expect(parsed.newUi).toBe("off");
   });
 
   it("resourceSchema.parse({}) is the new room", () => {

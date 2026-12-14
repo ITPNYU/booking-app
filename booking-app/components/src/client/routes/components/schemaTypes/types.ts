@@ -14,6 +14,7 @@ import type {
   formConfigSchema,
   formServicesSchema,
   mappingsSchema,
+  newUiSchema,
   originsSchema,
   productionScheduleSchema,
   requestLimitBucketKeySchema,
@@ -121,5 +122,7 @@ export type MappingsConfig = z.infer<typeof mappingsSchema>;
 export type TrainingConfig = z.infer<typeof trainingConfigSchema>;
 
 export type EmailNotifications = z.infer<typeof emailNotificationsSchema>;
+
+export type NewUi = z.infer<typeof newUiSchema>;
 
 export type SchemaContextType = z.infer<typeof tenantSchema>;
