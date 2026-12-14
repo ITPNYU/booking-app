@@ -17,6 +17,7 @@ import { mergeRoomIdsWithAnnex } from "@/components/src/utils/resourceServicesUt
 import { getBookingLogs } from "@/lib/firebase/server/adminDb";
 import { serverGetTenantResources } from "@/lib/tenant/serverGetTenantResources";
 import { getGmailClient } from "@/lib/googleClient";
+import { currentBookingToolOrigin } from "@/lib/tenant/bookingToolLinks";
 import fs from "fs";
 import path from "path";
 
@@ -67,7 +68,7 @@ export const getApprovalUrl = (
       urlPath = "/";
   }
 
-  return `${process.env.NEXT_PUBLIC_BASE_URL}${urlPath}?calendarEventId=${calendarEventId}`;
+  return `${currentBookingToolOrigin()}${urlPath}?calendarEventId=${calendarEventId}`;
 };
 
 export const sendHTMLEmail = async (params: SendHTMLEmailParams) => {
