@@ -278,9 +278,9 @@ function mergeObjectArray(
         };
       }
       if (found !== "missing") base = cloneValue(found.item);
-    }
-    if (Object.keys(base).length === 0 && isPlain(stored[index])) {
-      base = cloneValue(stored[index]);
+    } else {
+      const storedItem = stored[index];
+      if (isPlain(storedItem)) base = cloneValue(storedItem);
     }
     for (const child of Object.keys(item)) {
       if (child === "__proto__" || child === "constructor" || child === "prototype") {
@@ -318,8 +318,9 @@ function mergePreservingHidden(
     parent[key] = cloneValue(patchValue);
     return null;
   }
-  if (!isPlain(parent[key])) parent[key] = {};
-  const target = parent[key];
+  const current = parent[key];
+  const target: Record<string, unknown> = isPlain(current) ? current : {};
+  if (target !== current) parent[key] = target;
   for (const child of Object.keys(patchValue)) {
     if (child === "__proto__" || child === "constructor" || child === "prototype") {
       return `${normalizeAdminPath(path)}.${child} is not editable`;

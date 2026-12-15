@@ -217,7 +217,7 @@ describe("applyAdminSchemaContent", () => {
                 label: "Changed setup",
                 defaultValue: "tables",
                 descriptionHtml: "<p>new setup</p>",
-                options: [{ value: "evil", label: "Seats", calendarId: "evil-cal" }],
+                options: [{ label: "Seats" }],
               },
               staffing: {
                 label: "Changed staff",
@@ -225,7 +225,7 @@ describe("applyAdminSchemaContent", () => {
                   audio: {
                     label: "Sound",
                     defaultValue: "other",
-                    options: [{ value: "other", label: "Engineer" }],
+                    options: [{ label: "Engineer" }],
                   },
                 },
               },
@@ -278,6 +278,34 @@ describe("applyAdminSchemaContent", () => {
     });
     expect(rooms[1]).toEqual({ resourceId: "300", name: "Studio" });
     expect(result.document.policy).toBe(stored.policy);
+  });
+
+  it("does not copy a removed room's calendar id onto a new room", () => {
+    const result = applyAdminSchemaContent(
+      {
+        ...stored,
+        resources: [
+          { resourceId: "100", name: "Old", calendarId: "cal-old", capacity: 4 },
+          { resourceId: "202", name: "Lecture", calendarId: "cal-202", capacity: 30 },
+        ],
+      },
+      {
+        resources: [
+          { resourceId: "202", name: "Hall", capacity: 12 },
+          { resourceId: "300", name: "Studio", calendarId: "cal-stolen" },
+        ],
+      },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const rooms = result.document.resources as Record<string, unknown>[];
+    expect(rooms[0]).toEqual({
+      resourceId: "202",
+      name: "Hall",
+      calendarId: "cal-202",
+      capacity: 12,
+    });
+    expect(rooms[1]).toEqual({ resourceId: "300", name: "Studio" });
   });
 
   it("rejects development copies, alert slots, and the field list itself", () => {
