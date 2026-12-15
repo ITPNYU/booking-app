@@ -70,4 +70,13 @@ describe("tenant schema zod validation", () => {
     const parsed = tenantSchema.safeParse({ ...valid, legacyFlag: true });
     expect("error" in parsed).toBe(false);
   });
+
+  it("starts a new tenant with the admin field list", () => {
+    const paths = valid.adminFields.map((field) => field.path);
+    expect(paths).toContain("resources");
+    const declined = valid.adminFields.find(
+      (field) => field.path === "emailNotifications.declined",
+    );
+    expect(declined?.description).toMatch(/declined/i);
+  });
 });
