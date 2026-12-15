@@ -1,4 +1,8 @@
 import {
+  CALENDAR_FLOW_SEGMENTS,
+  isFlowSegment,
+} from "@/components/src/constants/flowSegments";
+import {
   createContext,
   useCallback,
   useContext,
@@ -39,6 +43,7 @@ import {
   pruneServiceRuleMemoryToRooms,
   ServiceRuleMemory,
 } from "../../../utils/serviceSections";
+import type { BookingDetailsSummaryBooking } from "../components/bookingTable/BookingDetailsSummary";
 import { DatabaseContext } from "../components/Provider";
 import fetchCalendarEvents from "./hooks/fetchCalendarEvents";
 import {
@@ -105,6 +110,13 @@ export interface BookingContextType {
   >;
   setSubmitting: (x: SubmitStatus) => void;
   submitting: SubmitStatus;
+  /**
+   * The request that was just submitted, kept so the confirmation page can
+   * summarize it after the form state is cleared. Holds only for the attempt
+   * that submitted it.
+   */
+  submittedBooking: BookingDetailsSummaryBooking | undefined;
+  setSubmittedBooking: (x: BookingDetailsSummaryBooking | undefined) => void;
   fetchingStatus: "loading" | "loaded" | "error" | null;
   error: Error | null;
   setError: (x: Error | null) => void;
@@ -144,6 +156,8 @@ export const BookingContext = createContext<BookingContextType>({
   setAnnexByRoom: () => {},
   setSubmitting: (x: SubmitStatus) => {},
   submitting: "none",
+  submittedBooking: undefined,
+  setSubmittedBooking: () => {},
   fetchingStatus: null,
   error: null,
   setError: (x: Error | null) => {},
@@ -163,6 +177,16 @@ export function BookingProvider({ children }) {
     pagePermission,
   } = useContext(DatabaseContext);
   const pathname = usePathname();
+  // The provider is also mounted on booking-table pages (admin, liaison, PA,
+  // my-bookings, tenant root) for the edit preload, but only these flows render
+  // the room calendar. Fetching every room's events elsewhere is pure load.
+  const showsBookingCalendar = useMemo(
+    () =>
+      (pathname ?? "")
+        .split("/")
+        .some((segment) => isFlowSegment(CALENDAR_FLOW_SEGMENTS, segment)),
+    [pathname],
+  );
   const schema = useTenantSchema();
 
   const [bookingCalendarInfo, setBookingCalendarInfo] =
@@ -265,12 +289,23 @@ export function BookingProvider({ children }) {
     (status: SubmitStatus) => setSubmission({ flowKey, status }),
     [flowKey],
   );
+  const [submitted, setSubmitted] = useState<{
+    flowKey: string;
+    booking: BookingDetailsSummaryBooking;
+  } | null>(null);
+  const submittedBooking =
+    submitted?.flowKey === flowKey ? submitted.booking : undefined;
+  const setSubmittedBooking = useCallback(
+    (booking: BookingDetailsSummaryBooking | undefined) =>
+      setSubmitted(booking ? { flowKey, booking } : null),
+    [flowKey],
+  );
   const [viewDate, setViewDate] = useState<Date>(new Date());
   const {
     existingCalendarEvents,
     reloadExistingCalendarEvents,
     fetchingStatus,
-  } = fetchCalendarEvents(roomSettings, viewDate);
+  } = fetchCalendarEvents(roomSettings, viewDate, showsBookingCalendar);
   const [error, setError] = useState<Error | null>(null);
 
   // Update safety trained users when selected rooms change
@@ -429,6 +464,8 @@ export function BookingProvider({ children }) {
         setAnnexByRoom,
         setSubmitting,
         submitting,
+        submittedBooking,
+        setSubmittedBooking,
         fetchingStatus,
         error,
         setError,

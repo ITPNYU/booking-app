@@ -6,13 +6,35 @@ import {
   type SchemaContextType,
 } from "@/components/src/client/routes/components/schemaTypes";
 
-function resource(over: Partial<Resource>): Resource {
+function resource(
+  over: Omit<Partial<Resource>, "autoApproval" | "training"> & {
+    autoApproval?: Partial<Resource["autoApproval"]>;
+    training?: Partial<Resource["training"]>;
+  },
+): Resource {
+  const { autoApproval, training, ...rest } = over;
   const merged: Resource = {
     ...defaultResource,
-    ...over,
+    ...rest,
     training: {
       ...defaultResource.training,
-      ...over.training,
+      ...training,
+    },
+    autoApproval: {
+      ...defaultResource.autoApproval,
+      ...autoApproval,
+      minHour: {
+        ...defaultResource.autoApproval.minHour,
+        ...autoApproval?.minHour,
+      },
+      maxHour: {
+        ...defaultResource.autoApproval.maxHour,
+        ...autoApproval?.maxHour,
+      },
+      conditions: {
+        ...defaultResource.autoApproval.conditions,
+        ...autoApproval?.conditions,
+      },
     },
   };
   // Don't inherit defaultResource's placeholder (-1) top-level maxHour/minHour.
@@ -55,7 +77,7 @@ function getMcTestSchema(tenant: string): SchemaContextType {
         ],
       },
       program: {
-        "ITP / IMA / Low Res": ["ITP"],
+        "ITP / IMA / Low Res": ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"],
         "General Department": ["GENERAL"],
       },
       role: {
@@ -162,6 +184,7 @@ function getMcTestSchema(tenant: string): SchemaContextType {
         staging: "booking-app-devs+canceled@itp.nyu.edu",
         production: "booking-app-devs+canceled@itp.nyu.edu",
       },
+      declined: base.ccEmails.declined,
     },
   };
 }
@@ -182,7 +205,7 @@ function getItpTestSchema(): SchemaContextType {
         "Tisch School of the Arts": ["ITP / IMA / Low Res"],
       },
       program: {
-        "ITP / IMA / Low Res": ["ITP"],
+        "ITP / IMA / Low Res": ["ITP", "I_MEDIA_ARTS_UGP", "I_MEDIA_ARTS_LRP", "TIIMA"],
       },
       role: {
         Student: ["STUDENT"],
@@ -252,6 +275,7 @@ function getItpTestSchema(): SchemaContextType {
         staging: "booking-app-devs+canceled@itp.nyu.edu",
         production: "booking-app-devs+canceled@itp.nyu.edu",
       },
+      declined: base.ccEmails.declined,
     },
   };
 }

@@ -1,19 +1,48 @@
 import { UserApiData } from "@/components/src/types";
 import { TENANTS, TenantValue } from "@/components/src/constants/tenants";
-import { ITP_DEPT_CODES } from "@/components/src/utils/tenantUtils";
+import {
+  ITP_ACCESS_PROGRAM,
+  identityMatchesCodes,
+  itpAccessCodes,
+} from "@/components/src/utils/nyuIdentityMatch";
+import { getCachedTenantSchema } from "@/lib/tenant/getCachedTenantSchema";
 import { shouldBypassAuth } from "@/lib/utils/testEnvironment";
 import { auth } from "@/lib/auth";
 import { fetchNYUIdentity } from "@/lib/server/nyuIdentity";
 import { NextRequest, NextResponse } from "next/server";
 
-function getEntitledTenants(userData: UserApiData): TenantValue[] {
+/**
+ * ITP tenant access is granted when the identity matches a code in the ITP
+ * tenant schema's "ITP / IMA / Low Res" program (`mappings.program`). Other
+ * programs in that schema never grant access. `complete` is false when the
+ * schema could not be loaded or that program lists no codes, so the caller
+ * does not cache a denial caused by missing configuration.
+ */
+async function getEntitledTenants(
+  userData: UserApiData,
+): Promise<{ tenants: TenantValue[]; complete: boolean }> {
   const tenants: TenantValue[] = [TENANTS.MC];
 
-  if (userData.dept_code && ITP_DEPT_CODES.includes(userData.dept_code)) {
+  const itpSchema = await getCachedTenantSchema(TENANTS.ITP);
+  if (!itpSchema) {
+    console.error("Entitlements: ITP tenant schema unavailable");
+    return { tenants, complete: false };
+  }
+
+  const itpCodes = itpAccessCodes(itpSchema.mappings?.program);
+  if (itpCodes.length === 0) {
+    console.error(
+      `Entitlements: ITP tenant schema has no codes for the "${ITP_ACCESS_PROGRAM}" ` +
+        "program in mappings.program; nobody can be granted ITP access until it is configured",
+    );
+    return { tenants, complete: false };
+  }
+
+  if (identityMatchesCodes(userData, itpCodes)) {
     tenants.push(TENANTS.ITP);
   }
 
-  return tenants;
+  return { tenants, complete: true };
 }
 
 export async function GET(
@@ -46,12 +75,16 @@ export async function GET(
       return fallback;
     }
 
-    const entitledTenants = getEntitledTenants(userData as UserApiData);
+    const { tenants: entitledTenants, complete } = await getEntitledTenants(
+      userData as UserApiData,
+    );
 
     const res = NextResponse.json({ entitledTenants });
     res.headers.set(
       "Cache-Control",
-      "private, max-age=604800, stale-while-revalidate=604800",
+      complete
+        ? "private, max-age=604800, stale-while-revalidate=604800"
+        : "private, no-store",
     );
     return res;
   } catch (error) {
