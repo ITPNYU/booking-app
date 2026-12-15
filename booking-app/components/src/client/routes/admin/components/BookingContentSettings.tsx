@@ -126,7 +126,7 @@ export default function BookingContentSettings() {
 
   return (
     <Box>
-      <Typography variant="h6">Booking customization</Typography>
+      <Typography variant="h6">Tenant Customization</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
         Fields this tenant lets an admin edit. Refresh the page after saving to
         see the changes.
@@ -154,7 +154,6 @@ export default function BookingContentSettings() {
           </AccordionDetails>
         </Accordion>
       ))}
-      {saveBar}
     </Box>
   );
 }

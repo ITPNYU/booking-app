@@ -26,7 +26,7 @@ const tabs = [
   { label: "Ban", id: "ban" },
   { label: "Booking Types", id: "bookingTypes" },
   { label: "Policy Settings", id: "policy" },
-  { label: "Booking customization", id: "bookingContent" },
+  { label: "Tenant Customization", id: "bookingContent" },
   { label: "Export", id: "export" },
   { label: "Sync Calendars", id: "syncCalendars" },
   { label: "Site banner", id: "siteBanner" },

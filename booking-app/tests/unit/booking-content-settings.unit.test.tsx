@@ -65,10 +65,10 @@ describe("BookingContentSettings", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Save" })[0]).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
     );
 
-    expect(screen.getByRole("heading", { name: "Booking customization" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tenant Customization" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Policy" }));
     expect(
       screen.getByText("Public booking policy shown on the landing page. HTML."),
@@ -91,7 +91,7 @@ describe("BookingContentSettings", () => {
     await user.type(names[0], "Commons");
     await user.clear(names[1]);
     await user.type(names[1], "Hall");
-    await user.click(screen.getAllByRole("button", { name: "Save" })[0]);
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(fetch).toHaveBeenCalledWith(
       "/api/tenantSchema/mc/content",
@@ -120,6 +120,6 @@ describe("BookingContentSettings", () => {
     expect(body.adminFields).toBeUndefined();
     expect(body.form.alerts[0].slot).toBeUndefined();
     expect(body.ccEmails?.approved?.development).toBeUndefined();
-    expect(await screen.findAllByText("Saved.")).toHaveLength(2);
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 });
