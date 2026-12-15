@@ -9,7 +9,6 @@ import {
   setDoc,
 } from "../../lib/firebase/stubs/firebaseFirestoreStub";
 import { registerItpBookingMocks } from "./helpers/itp-mock-routes";
-import { applyMockOverrides } from "./helpers/test-utils";
 import {
   createTimestamp,
   registerMockBookingsFeed,
@@ -228,7 +227,6 @@ async function navigateToItpAdminAndWaitForRow(page: Page) {
     waitUntil: "domcontentloaded",
   });
   await page.waitForLoadState("networkidle");
-  await applyMockOverrides(page);
 
   const bookingRow = page
     .locator('[role="row"]')

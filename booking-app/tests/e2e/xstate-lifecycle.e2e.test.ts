@@ -16,7 +16,6 @@ import {
   createTimestamp,
   serializeBookingRecord,
   serializeGenericRecord,
-  registerDefinePropertyInterceptor,
 } from "./helpers/xstate-mocks";
 
 const BASE_URL =
@@ -194,8 +193,6 @@ async function registerMockBookingsFeed(page: Page) {
     });
   });
 
-  await registerDefinePropertyInterceptor(page);
-
   await page.addInitScript(
     ({
       timestampFields,
@@ -372,88 +369,6 @@ async function registerMockBookingsFeed(page: Page) {
       });
       (window as any).__bookingE2EMocks = e2eMocks;
 
-      const overrideMap: Record<string, Function | null> = {
-        clientFetchAllDataFromCollection:
-          (window as any).clientFetchAllDataFromCollection,
-        getPaginatedData: (window as any).getPaginatedData,
-        clientGetDataByCalendarEventId: async (
-          _tableName: any,
-          calendarEventId: string,
-          _tenant?: string
-        ) => {
-          const bookings = await ensureBookings();
-          const match = bookings.find(
-            (booking: any) => booking.calendarEventId === calendarEventId
-          );
-          if (!match) return null;
-          return {
-            id: match.id ?? match.calendarEventId,
-            ...match,
-          };
-        },
-      };
-
-      const patchWebpackModules = () => {
-        const chunk = (window as any).webpackChunk_N_E;
-        if (!chunk) return false;
-        let wpRequire: any;
-        try {
-          chunk.push([
-            ["__e2e_mock_" + Date.now()],
-            {},
-            (req: any) => {
-              wpRequire = req;
-            },
-          ]);
-        } catch (_) {
-          return false;
-        }
-        if (!wpRequire?.c) return false;
-        let patched = false;
-        Object.values(wpRequire.c).forEach((mod: any) => {
-          if (
-            mod?.exports &&
-            typeof mod.exports === "object" &&
-            mod.exports !== null
-          ) {
-            for (const [key, fn] of Object.entries(overrideMap)) {
-              if (key in mod.exports && fn) {
-                try {
-                  Object.defineProperty(mod.exports, key, {
-                    value: fn,
-                    writable: true,
-                    configurable: true,
-                    enumerable: true,
-                  });
-                  patched = true;
-                } catch (_) {
-                  try {
-                    mod.exports[key] = fn;
-                    patched = true;
-                  } catch (_) {}
-                }
-              }
-            }
-          }
-        });
-        return patched;
-      };
-
-      // Early patching interval
-      const _earlyPatchId = setInterval(() => {
-        try {
-          if (patchWebpackModules()) clearInterval(_earlyPatchId);
-        } catch (_) {}
-      }, 2);
-      setTimeout(() => clearInterval(_earlyPatchId), 10000);
-
-      (window as any).__applyMockBookingsOverrides = () => {
-        try {
-          patchWebpackModules();
-        } catch (_err) {
-          // ignore sync errors
-        }
-      };
     },
     {
       timestampFields: TIMESTAMP_FIELDS,
@@ -640,17 +555,6 @@ async function navigateAndWait(page: Page) {
     waitUntil: "domcontentloaded",
   });
   await page.waitForLoadState("networkidle");
-  await page.waitForFunction(
-    () =>
-      typeof (window as any).__applyMockBookingsOverrides === "function"
-  );
-  await page.evaluate(() => {
-    if (
-      typeof (window as any).__applyMockBookingsOverrides === "function"
-    ) {
-      (window as any).__applyMockBookingsOverrides();
-    }
-  });
 }
 
 async function refreshBookingsAndReload(page: Page) {
@@ -659,18 +563,11 @@ async function refreshBookingsAndReload(page: Page) {
     waitUntil: "domcontentloaded",
   });
   await page.waitForLoadState("networkidle");
-  await page.waitForFunction(
-    () =>
-      typeof (window as any).__applyMockBookingsOverrides === "function"
-  );
 
   // Refresh mock bookings from the updated Firestore stub
   await page.evaluate(async () => {
     if (typeof (window as any).__refreshMockBookings === "function") {
       await (window as any).__refreshMockBookings();
-    }
-    if (typeof (window as any).__applyMockBookingsOverrides === "function") {
-      (window as any).__applyMockBookingsOverrides();
     }
   });
 

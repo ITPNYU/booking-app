@@ -1,10 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerItpBookingMocks } from "./helpers/itp-mock-routes";
 import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
-import {
   itpNavigateToRoleSelection,
   itpSelectRole,
   itpSelectTimeSlot,
@@ -13,7 +9,6 @@ import {
 test.describe("ITP Ban Enforcement – banned user blocked", () => {
   test("blocks banned user from booking in ITP", async ({ page }) => {
     await registerItpBookingMocks(page);
-    await registerDefinePropertyInterceptor(page);
 
     // Inject banned user data for the test user (test@nyu.edu)
     await page.addInitScript(() => {
@@ -49,8 +44,6 @@ test.describe("ITP Ban Enforcement – banned user blocked", () => {
         return [];
       };
     });
-
-    await registerWebpackPatcher(page);
 
     await itpNavigateToRoleSelection(page);
 

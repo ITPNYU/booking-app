@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
-import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
 import { selectRole, selectTimeSlot } from "./helpers/test-utils";
 
 const BASE_URL =
@@ -14,7 +10,6 @@ test.describe("Blackout Periods – booking blocked", () => {
     page,
   }) => {
     await registerBookingMocks(page);
-    await registerDefinePropertyInterceptor(page);
 
     // Inject blackout period covering tomorrow (all day) for room 202
     await page.addInitScript(() => {
@@ -61,8 +56,6 @@ test.describe("Blackout Periods – booking blocked", () => {
       };
 
     });
-
-    await registerWebpackPatcher(page);
 
     // Navigate through the booking flow
     await page.goto(`${BASE_URL}/mc`, { waitUntil: "domcontentloaded" });

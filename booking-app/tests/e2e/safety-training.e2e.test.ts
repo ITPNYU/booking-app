@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
-import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
 import { selectRole, selectTimeSlot } from "./helpers/test-utils";
 
 const BASE_URL =
@@ -24,8 +20,6 @@ test.describe("Safety Training – untrained student blocked", () => {
         body: JSON.stringify({ emails: [] }),
       }),
     );
-
-    await registerDefinePropertyInterceptor(page);
 
     // Override clientFetchAllDataFromCollection for safety training whitelist
     await page.addInitScript(() => {
@@ -53,8 +47,6 @@ test.describe("Safety Training – untrained student blocked", () => {
         return [];
       };
     });
-
-    await registerWebpackPatcher(page);
 
     // Override identity to return Student affiliations
     await page.route("**/api/nyu/identity/**", (route) =>
