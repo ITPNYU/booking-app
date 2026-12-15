@@ -207,13 +207,32 @@ describe("EquipmentCartDisplay", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("never shows the cart number on My Bookings", () => {
+  it("shows the requester their cart number on My Bookings, whatever the roles (#1441)", () => {
+    renderCell({
+      permission: PagePermission.BOOKING,
+      pageContext: PageContextLevel.USER,
+      webCheckoutViewRoles: ["ADMIN"],
+      webCheckoutEditRoles: ["ADMIN"],
+    });
+    expect(cartShown()).toBe(true);
+  });
+
+  it("shows the cart number to staff browsing My Bookings (#1441)", () => {
     renderCell({
       permission: PagePermission.ADMIN,
       pageContext: PageContextLevel.USER,
-      webCheckoutViewRoles: ["PA", "LIAISON", "SERVICES", "ADMIN"],
+    });
+    expect(cartShown()).toBe(true);
+  });
+
+  it("hides the cart number on My Bookings when showWebCheckout is off", () => {
+    const { container } = renderCell({
+      permission: PagePermission.BOOKING,
+      pageContext: PageContextLevel.USER,
+      showWebCheckout: false,
     });
     expect(cartShown()).toBe(false);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("leaves the cell empty when there is no cart number, with no toggle (#1441)", () => {
@@ -241,7 +260,9 @@ describe("EquipmentCartDisplay", () => {
   });
 
   describe("agrees with MoreInfoModal's WebCheckout section", () => {
-    const staffPages: [PagePermission, PageContextLevel][] = [
+    const pages: [PagePermission, PageContextLevel][] = [
+      [PagePermission.BOOKING, PageContextLevel.USER],
+      [PagePermission.ADMIN, PageContextLevel.USER],
       [PagePermission.PA, PageContextLevel.PA],
       [PagePermission.LIAISON, PageContextLevel.LIAISON],
       [PagePermission.SERVICES, PageContextLevel.SERVICES],
@@ -266,7 +287,7 @@ describe("EquipmentCartDisplay", () => {
     ];
 
     it.each(configs)("%s", (_label, schema) => {
-      for (const [permission, pageContext] of staffPages) {
+      for (const [permission, pageContext] of pages) {
         renderCell({ permission, pageContext, ...schema });
         const tableShowsCart = cartShown();
         cleanup();
