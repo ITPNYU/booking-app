@@ -3,7 +3,7 @@
  * documents in, report data and Markdown out. Nothing here imports Firestore,
  * so it can be unit tested; the script does the reading.
  */
-import { ALLOWED_TENANTS, TENANTS } from "../components/src/constants/tenants";
+import { TENANTS } from "../components/src/constants/tenants";
 import { DATABASES } from "../lib/firebase/server/databases";
 
 export const SHAPES = [
@@ -358,10 +358,15 @@ export type AuditReport = {
   collections: TenantReport[];
 };
 
+// Escapes backslashes before pipes, so a value that already contains "\|"
+// cannot end a table cell early.
+export const escapeCell = (text: string): string =>
+  text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+
 const code = (text: string): string => {
   const fence = text.includes("`") ? "``" : "`";
   const pad = text.includes("`") ? " " : "";
-  return `${fence}${pad}${text.replace(/\|/g, "\\|")}${pad}${fence}`;
+  return `${fence}${pad}${escapeCell(text)}${pad}${fence}`;
 };
 
 const table = (header: string[], rows: string[][]): string[] => [
@@ -513,6 +518,11 @@ export type AuditCliOptions = {
   help: boolean;
 };
 
+// Only the ids that name a bookings collection. The legacy alias
+// "mediaCommons" would resolve to a collection that does not exist and
+// produce an empty report.
+const AUDIT_TENANTS: string[] = [TENANTS.MC, TENANTS.ITP];
+
 /** Throws on anything it does not understand, and on production without --allow-production. */
 export function parseAuditArgs(argv: string[]): AuditCliOptions {
   const options: AuditCliOptions = {
@@ -558,13 +568,15 @@ export function parseAuditArgs(argv: string[]): AuditCliOptions {
     );
   }
   if (options.tenants.length === 0) {
-    options.tenants = [TENANTS.MC, TENANTS.ITP];
+    options.tenants = [...AUDIT_TENANTS];
   }
   const unknownTenants = options.tenants.filter(
-    (tenant) => !(ALLOWED_TENANTS as string[]).includes(tenant),
+    (tenant) => !AUDIT_TENANTS.includes(tenant),
   );
   if (unknownTenants.length > 0) {
-    throw new Error(`Unknown --tenant ${unknownTenants.join(", ")}`);
+    throw new Error(
+      `Unknown --tenant ${unknownTenants.join(", ")}. Use one of: ${AUDIT_TENANTS.join(", ")}`,
+    );
   }
   if (!Number.isInteger(options.pageSize) || options.pageSize < 1) {
     throw new Error("--page-size must be a positive integer");

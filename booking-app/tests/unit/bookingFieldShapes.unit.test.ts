@@ -10,6 +10,7 @@ import {
   looksPersonal,
   parseAuditArgs,
   renderMarkdown,
+  escapeCell,
 } from "../../scripts/bookingFieldShapes";
 
 // Stands in for a Firestore Timestamp, which is recognised by its methods.
@@ -477,6 +478,14 @@ describe("renderMarkdown", () => {
     expect(markdown).toContain("| `email` | missing | 1 | 33.3% | doc:c |");
   });
 
+  it("escapes a backslash before a table separator", () => {
+    // Backslash first, then the pipe: the pipe keeps an odd number of
+    // backslashes in front of it and cannot close the cell.
+    expect(escapeCell("a|b")).toBe("a\\|b");
+    expect(escapeCell("a\\|b")).toBe("a\\\\\\|b");
+    expect(escapeCell("a\\b")).toBe("a\\\\b");
+  });
+
   it("lists distinct values, escaping table separators, and says what it left out", () => {
     expect(markdown).toContain('| `"user"` | 2 |');
     expect(markdown).toContain('| `"pre\\|game"` | 1 |');
@@ -518,6 +527,10 @@ describe("parseAuditArgs", () => {
     expect(() => parseAuditArgs(["--database", "prod"])).toThrow(/--database/);
     expect(() => parseAuditArgs(["--database"])).toThrow(/--database/);
     expect(() => parseAuditArgs(["--tenant", "nope"])).toThrow(/--tenant/);
+    // The legacy alias has no bookings collection of its own.
+    expect(() => parseAuditArgs(["--tenant", "mediaCommons"])).toThrow(
+      /--tenant/,
+    );
     expect(() => parseAuditArgs(["--tenant"])).toThrow(/--tenant/);
     expect(() => parseAuditArgs(["--page-size", "0"])).toThrow(/--page-size/);
     expect(() => parseAuditArgs(["--dry-run"])).toThrow(/Unknown argument/);
