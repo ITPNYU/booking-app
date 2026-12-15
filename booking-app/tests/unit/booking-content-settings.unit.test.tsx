@@ -69,6 +69,10 @@ describe("BookingContentSettings", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Tenant Customization" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attestations" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     await user.click(screen.getByRole("button", { name: "Policy" }));
     expect(
       screen.getByText("Public booking policy shown on the landing page. HTML."),

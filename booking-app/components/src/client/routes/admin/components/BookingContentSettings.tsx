@@ -154,8 +154,8 @@ export default function BookingContentSettings() {
           No fields are editable.
         </Typography>
       ) : null}
-      {roots.map((root, index) => (
-        <Accordion key={root} defaultExpanded={index === 0} disableGutters>
+      {roots.map((root) => (
+        <Accordion key={root} disableGutters>
           <AccordionSummary expandIcon={<ExpandMore />}>
             <Typography>{titleFromKey(root)}</Typography>
           </AccordionSummary>
