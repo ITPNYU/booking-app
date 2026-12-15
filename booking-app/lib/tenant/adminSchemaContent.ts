@@ -593,10 +593,12 @@ function reconcileLoadedResources(
   return { items: next };
 }
 
-/** Pull `loadedResourceIds` off a content request so it is not saved as schema. */
-export function splitAdminContentRequest(body: unknown):
+export type AdminContentRequest =
   | { ok: true; patch: Record<string, unknown>; loadedResourceIds?: string[] }
-  | { ok: false; error: string } {
+  | { ok: false; error: string };
+
+/** Pull `loadedResourceIds` off a content request so it is not saved as schema. */
+export function splitAdminContentRequest(body: unknown): AdminContentRequest {
   if (!isPlain(body)) return { ok: false, error: "Content must be a plain object" };
   const loadedResourceIds = body.loadedResourceIds;
   const patch: Record<string, unknown> = {};
@@ -659,6 +661,12 @@ export function applyAdminSchemaContent(
 
 export function isAdminContentFailure(
   result: AdminContentResult,
+): result is { ok: false; error: string } {
+  return result.ok === false;
+}
+
+export function isAdminContentRequestFailure(
+  result: AdminContentRequest,
 ): result is { ok: false; error: string } {
   return result.ok === false;
 }

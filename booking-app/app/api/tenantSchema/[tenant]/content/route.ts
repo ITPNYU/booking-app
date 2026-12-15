@@ -10,6 +10,7 @@ import {
   applyAdminSchemaContent,
   contentEditBase,
   isAdminContentFailure,
+  isAdminContentRequestFailure,
   resolveAdminFields,
   splitAdminContentRequest,
 } from "@/lib/tenant/adminSchemaContent";
@@ -97,7 +98,7 @@ export async function PUT(
     }
 
     const requestBody = splitAdminContentRequest(patch);
-    if (!requestBody.ok) {
+    if (isAdminContentRequestFailure(requestBody)) {
       return NextResponse.json({ error: requestBody.error }, { status: 400 });
     }
     const contentPatch = requestBody.patch;
