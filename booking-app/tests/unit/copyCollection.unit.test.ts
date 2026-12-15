@@ -196,6 +196,55 @@ describe("scripts/copyCollection", () => {
     });
   });
 
+  it("drops the source environment host from tenant schema email links", async () => {
+    const devLink =
+      'See <a href="https://development-dot-flowing-mantis-389917.uc.r.appspot.com/mc/my-bookings">dashboard</a>.';
+    const sourceDb = new MockFirestoreDb({
+      tenantSchema: [
+        {
+          id: "mc",
+          data: { emailNotifications: { requestedUser: devLink } },
+        },
+      ],
+    });
+    const targetDb = new MockFirestoreDb({ tenantSchema: [] });
+
+    const result = await copyCollection(
+      sourceDb,
+      targetDb,
+      "tenantSchema",
+      "tenantSchema",
+      "booking-app-staging",
+      false,
+    );
+
+    expect(result.success).toBe(true);
+    expect(
+      targetDb.readCollection("tenantSchema")[0].data.emailNotifications
+        .requestedUser,
+    ).toBe('See <a href="/mc/my-bookings">dashboard</a>.');
+  });
+
+  it("leaves email links unchanged when the target is not a tenant schema", async () => {
+    const devLink =
+      'See <a href="https://development-dot-flowing-mantis-389917.uc.r.appspot.com/mc/my-bookings">dashboard</a>.';
+    const sourceDb = new MockFirestoreDb({
+      notes: [{ id: "mc", data: { body: devLink } }],
+    });
+    const targetDb = new MockFirestoreDb({ notes: [] });
+
+    await copyCollection(
+      sourceDb,
+      targetDb,
+      "notes",
+      "notes",
+      "booking-app-staging",
+      false,
+    );
+
+    expect(targetDb.readCollection("notes")[0].data.body).toBe(devLink);
+  });
+
   it("backs up tenantSchema documents into tenantSchemaBackup collection", async () => {
     const targetDb = new MockFirestoreDb({
       tenantSchema: [

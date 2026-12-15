@@ -186,6 +186,50 @@ describe("POST /api/tenantSchema/[tenant]/sync", () => {
     expect(mockSet).toHaveBeenCalledTimes(2);
   });
 
+  it("stores in-app email links without the source environment host", async () => {
+    const devDashboard =
+      'See your <a href="https://development-dot-flowing-mantis-389917.uc.r.appspot.com/mc/my-bookings">dashboard</a>.';
+    const stagingDashboard =
+      'See your <a href="https://staging-dot-flowing-mantis-389917.uc.r.appspot.com/mc/my-bookings">dashboard</a>.';
+    mockDocGet
+      .mockResolvedValueOnce({
+        exists: true,
+        data: () => ({
+          name: "Media Commons",
+          emailNotifications: { requestedUser: devDashboard },
+        }),
+      })
+      .mockResolvedValueOnce({
+        exists: true,
+        data: () => ({
+          name: "Media Commons",
+          emailNotifications: { requestedUser: stagingDashboard },
+        }),
+      });
+    mockSet.mockResolvedValue(undefined);
+
+    const res = await POST(
+      createRequest(
+        { sourceEnv: "development", targetEnv: "staging" },
+        "admin@nyu.edu",
+      ),
+      createParams("mc"),
+    );
+    const { status, data } = await parseResponse(res);
+
+    expect(status).toBe(200);
+    expect(data.dryRun).toBe(false);
+    const backup = mockSet.mock.calls[0][0];
+    const written = mockSet.mock.calls[1][0];
+    expect(backup.emailNotifications.requestedUser).toBe(stagingDashboard);
+    expect(written.emailNotifications.requestedUser).toBe(
+      'See your <a href="/mc/my-bookings">dashboard</a>.',
+    );
+    expect(written.emailNotifications.requestedUser).not.toContain(
+      "appspot.com",
+    );
+  });
+
   it("actual sync without existing target skips backup", async () => {
     mockDocGet
       .mockResolvedValueOnce({

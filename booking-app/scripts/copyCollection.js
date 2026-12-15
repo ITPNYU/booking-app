@@ -250,6 +250,17 @@ const testDatabaseConnection = async (db, databaseName) => {
   }
 };
 
+// Shared with lib/tenant/bookingToolLinks.ts. Tenant schemas are copied
+// between environments, so a dashboard href must not keep the source host.
+const {
+  relativizeSchemaBookingLinks,
+} = require("../lib/tenant/bookingToolLinksCore");
+
+const documentForTarget = (targetCollection, data) =>
+  targetCollection === "tenantSchema"
+    ? relativizeSchemaBookingLinks(data)
+    : data;
+
 // Copy collection from source to target database
 const copyCollection = async (
   sourceDb,
@@ -321,7 +332,7 @@ const copyCollection = async (
       console.log("🔎 Calculating key-level diffs...");
 
       for (const doc of sourceSnapshot.docs) {
-        const data = doc.data();
+        const data = documentForTarget(targetCollection, doc.data());
         const existingData = targetDocumentsById.get(doc.id) || {};
         const existsInTarget = targetDocumentsById.has(doc.id);
         const diff = compareDocumentData(existingData, data);
@@ -408,7 +419,7 @@ const copyCollection = async (
     let operationsInBatch = 0;
 
     for (const doc of sourceSnapshot.docs) {
-      const data = doc.data();
+      const data = documentForTarget(targetCollection, doc.data());
       const docRef = targetDb.collection(targetCollection).doc(doc.id);
       currentBatch.set(docRef, data);
       operationsInBatch++;

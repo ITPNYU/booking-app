@@ -8,6 +8,7 @@ import {
   type Environment,
 } from "@/lib/firebase/server/multiDb";
 import { requireSuperAdmin } from "@/lib/api/requireSuperAdmin";
+import { relativizeSchemaBookingLinks } from "@/lib/tenant/bookingToolLinks";
 
 const BACKUP_COLLECTION = "tenantSchemaBackup";
 
@@ -70,7 +71,10 @@ export async function POST(
       );
     }
 
-    const sourceSchema = sourceDoc.data()!;
+    // In-app email links are stored without a host. A source schema that still
+    // has a development, staging, or production URL is rewritten here so the
+    // copy does not keep sending people to the source environment.
+    const sourceSchema = relativizeSchemaBookingLinks(sourceDoc.data()!);
     const targetDb = getFirestoreForEnv(targetEnv);
 
     // Backup existing target schema before overwriting
