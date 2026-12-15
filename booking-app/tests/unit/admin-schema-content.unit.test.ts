@@ -165,19 +165,118 @@ describe("applyAdminSchemaContent", () => {
     });
   });
 
-  it("replaces the rooms array, including calendar ids and added rooms", () => {
-    const result = applyAdminSchemaContent(stored, {
-      resources: [
-        { resourceId: "202", name: "Hall", calendarId: "cal-new", capacity: 30 },
-        { resourceId: "300", name: "Studio", calendarId: "cal-300" },
-      ],
-    });
+  it("updates rooms and keeps calendar ids, chart fields, option values, and legacy staffing", () => {
+    const result = applyAdminSchemaContent(
+      {
+        ...stored,
+        resources: [
+          {
+            resourceId: "202",
+            name: "Lecture",
+            calendarId: "cal-202",
+            calendarIdProd: "cal-202-prod",
+            capacity: 30,
+            staffingServices: ["audio"],
+            staffingSections: [{ name: "Audio", indexes: [0] }],
+            services: {
+              setup: {
+                label: "Setup",
+                defaultValue: "chairs",
+                options: [{ value: "chairs", label: "Chairs", calendarId: "opt-cal" }],
+              },
+              staffing: {
+                label: "Staff",
+                sections: {
+                  audio: {
+                    label: "Audio",
+                    defaultValue: "tech",
+                    options: [{ value: "tech", label: "Tech" }],
+                  },
+                },
+              },
+              catering: {
+                label: "Catering",
+                chartField: { label: "Account", required: true },
+              },
+            },
+          },
+        ],
+      },
+      {
+        resources: [
+          {
+            resourceId: "202",
+            name: "Hall",
+            calendarId: "cal-new",
+            calendarIdProd: "cal-prod-new",
+            capacity: 12,
+            staffingServices: ["video"],
+            staffingSections: [],
+            services: {
+              setup: {
+                label: "Changed setup",
+                defaultValue: "tables",
+                descriptionHtml: "<p>new setup</p>",
+                options: [{ value: "evil", label: "Seats", calendarId: "evil-cal" }],
+              },
+              staffing: {
+                label: "Changed staff",
+                sections: {
+                  audio: {
+                    label: "Sound",
+                    defaultValue: "other",
+                    options: [{ value: "other", label: "Engineer" }],
+                  },
+                },
+              },
+              catering: {
+                label: "Food",
+                descriptionHtml: "<p>new catering</p>",
+                chartField: { label: "Hacked", required: false },
+              },
+            },
+          },
+          { resourceId: "300", name: "Studio", calendarId: "cal-300" },
+        ],
+      },
+    );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document.resources).toEqual([
-      { resourceId: "202", name: "Hall", calendarId: "cal-new", capacity: 30 },
-      { resourceId: "300", name: "Studio", calendarId: "cal-300" },
-    ]);
+    const rooms = result.document.resources as Record<string, unknown>[];
+    expect(rooms).toHaveLength(2);
+    expect(rooms[0]).toMatchObject({
+      resourceId: "202",
+      name: "Hall",
+      calendarId: "cal-202",
+      calendarIdProd: "cal-202-prod",
+      capacity: 12,
+      staffingServices: ["audio"],
+      staffingSections: [{ name: "Audio", indexes: [0] }],
+    });
+    expect(rooms[0].services).toEqual({
+      setup: {
+        label: "Setup",
+        defaultValue: "chairs",
+        descriptionHtml: "<p>new setup</p>",
+        options: [{ value: "chairs", label: "Seats", calendarId: "opt-cal" }],
+      },
+      staffing: {
+        label: "Staff",
+        sections: {
+          audio: {
+            label: "Sound",
+            defaultValue: "tech",
+            options: [{ value: "tech", label: "Engineer" }],
+          },
+        },
+      },
+      catering: {
+        label: "Catering",
+        descriptionHtml: "<p>new catering</p>",
+        chartField: { label: "Account", required: true },
+      },
+    });
+    expect(rooms[1]).toEqual({ resourceId: "300", name: "Studio" });
     expect(result.document.policy).toBe(stored.policy);
   });
 
@@ -297,7 +396,12 @@ describe("contentEditBase", () => {
       ],
     };
     const patch = {
-      resources: [{ resourceId: "1", services: { catering: { label: "Food" } } }],
+      resources: [
+        {
+          resourceId: "1",
+          services: { catering: { descriptionHtml: "<p>new</p>" } },
+        },
+      ],
     };
     const base = contentEditBase(raw, coerced, patch);
     expect(base).not.toHaveProperty("approvalFlow");
@@ -309,6 +413,11 @@ describe("contentEditBase", () => {
     const applied = applyAdminSchemaContent(base, patch);
     expect(applied.ok).toBe(true);
     if (!applied.ok) return;
-    expect(applied.document.resources).toEqual(patch.resources);
+    const room = (applied.document.resources as Record<string, unknown>[])[0];
+    expect(room.name).toBe("Room");
+    expect(room).not.toHaveProperty("calendarId");
+    expect(room.services).toEqual({
+      catering: { label: "Catering", mode: "static", descriptionHtml: "<p>new</p>" },
+    });
   });
 });

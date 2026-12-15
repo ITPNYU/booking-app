@@ -21,20 +21,10 @@ import { useEffect, useState } from "react";
 import { useTenantSchema } from "../../components/SchemaProvider";
 import { SchemaValueFields } from "../../super/schemaResourceFields";
 
-const GROUP_TITLES: Record<string, string> = {
-  attestations: "Agreements",
-  autoCancel: "Auto-cancel",
-  calendarConfig: "Calendar",
-  ccEmails: "Email copies",
-  declinedGracePeriod: "Decline grace period",
-  emailNotifications: "Emails",
-  form: "Form",
-  interimHighlightThresholdHours: "Interim highlight",
-  policy: "Policy",
-  tenant: "Names",
-  training: "Safety training",
-  resources: "Rooms",
-};
+function titleFromKey(key: string): string {
+  const words = key.replace(/([A-Z])/g, " $1").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -136,7 +126,7 @@ export default function BookingContentSettings() {
 
   return (
     <Box>
-      <Typography variant="h6">Booking content</Typography>
+      <Typography variant="h6">Booking customization</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
         Fields this tenant lets an admin edit. Refresh the page after saving to
         see the changes.
@@ -150,7 +140,7 @@ export default function BookingContentSettings() {
       {roots.map((root, index) => (
         <Accordion key={root} defaultExpanded={index === 0} disableGutters>
           <AccordionSummary expandIcon={<ExpandMore />}>
-            <Typography>{GROUP_TITLES[root] ?? root}</Typography>
+            <Typography>{titleFromKey(root)}</Typography>
           </AccordionSummary>
           <AccordionDetails>
             <SchemaValueFields

@@ -153,7 +153,7 @@ const FIELD_LABELS: Record<string, string> = {
   approved: "Approved",
   canceled: "Canceled",
   declined: "Declined",
-  resources: "Rooms",
+  resources: "Resources",
   alerts: "Alerts",
   productionSchedule: "Production schedule",
   templateLink: "Template link",

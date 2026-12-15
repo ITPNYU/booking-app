@@ -125,7 +125,7 @@ describe("PUT /api/tenantSchema/[tenant]/content", () => {
     expect(mockFirestoreSet).not.toHaveBeenCalled();
   });
 
-  it("saves a granted room replacement, including its calendar id", async () => {
+  it("saves a room name and keeps the stored calendar id", async () => {
     const response = await PUT(
       createRequest({
         tenant: { name: "Updated" },
@@ -149,7 +149,7 @@ describe("PUT /api/tenantSchema/[tenant]/content", () => {
           name: "Updated",
           nameForPolicy: "MC",
         }),
-        resources: [{ resourceId: "1", name: "Hall", calendarId: "cal-new" }],
+        resources: [{ resourceId: "1", name: "Hall", calendarId: "secret-cal", capacity: 4 }],
       }),
     );
     const saved = mockServerSaveDataToFirestoreWithId.mock.calls[0][2] as {

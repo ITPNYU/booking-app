@@ -58,12 +58,37 @@ function isLockedPath(path: string): boolean {
   );
 }
 
+/**
+ * Room fields an admin customization save must not change. They stay on the
+ * stored room. `staffingServices` and `staffingSections` are the old room
+ * fields; current staffing lives under `services.staffing`.
+ */
+export function isHiddenAdminPath(path: string): boolean {
+  const normalized = normalizeAdminPath(path);
+  if (
+    /(^|\.)(calendarId|calendarIdProd|defaultValue|staffingServices|staffingSections)$/.test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+  if (/(^|\.)chartField($|\.)/.test(normalized)) return true;
+  if (/\.services\.[^.]+\.label$/.test(normalized)) return true;
+  if (/\.options\.value$/.test(normalized)) return true;
+  return false;
+}
+
+function preservesHiddenFields(path: string): boolean {
+  const normalized = normalizeAdminPath(path);
+  return normalized === "resources" || normalized.startsWith("resources.");
+}
+
 /** True when a grant equals `path` or is a prefix of it. */
 export function adminGrantCovers(
   grants: readonly { path: string }[],
   path: string,
 ): boolean {
-  if (isLockedPath(path)) return false;
+  if (isLockedPath(path) || isHiddenAdminPath(path)) return false;
   const normalized = normalizeAdminPath(path);
   return grants.some((grant) => {
     const granted = grant.path;
@@ -76,7 +101,7 @@ export function adminGrantReaches(
   grants: readonly { path: string }[],
   path: string,
 ): boolean {
-  if (isLockedPath(path)) return false;
+  if (isLockedPath(path) || isHiddenAdminPath(path)) return false;
   const normalized = normalizeAdminPath(path);
   return grants.some((grant) => {
     const granted = grant.path;
@@ -176,6 +201,12 @@ function applyChild(
   if (!fully && !deeper) return `${normalizeAdminPath(path)} is not editable`;
 
   if (fully && !deeper) {
+    if (
+      preservesHiddenFields(path) &&
+      (Array.isArray(patchValue) || isPlain(patchValue))
+    ) {
+      return mergePreservingHidden(parent, key, patchValue, path, grants);
+    }
     parent[key] = cloneValue(patchValue);
     return null;
   }
@@ -206,6 +237,96 @@ function applyChild(
       joinPath(path, child),
       grants,
     );
+    if (error) return error;
+  }
+  return null;
+}
+
+function mergeObjectArray(
+  stored: unknown[],
+  patch: unknown[],
+  path: string,
+  grants: readonly { path: string }[],
+): { items: unknown[] } | { error: string } {
+  const next: unknown[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < patch.length; index += 1) {
+    const item = patch[index];
+    const itemPath = `${path}[${index}]`;
+    if (!isPlain(item)) {
+      next.push(cloneValue(item));
+      continue;
+    }
+    const identity =
+      itemIdentity(item) ??
+      (typeof item.value === "string" && item.value
+        ? { key: "value" as const, value: item.value }
+        : null);
+    let base: Record<string, unknown> = {};
+    if (identity) {
+      const seenKey = `${identity.key}:${identity.value}`;
+      if (seen.has(seenKey)) {
+        return {
+          error: `${normalizeAdminPath(path)} ${identity.key} "${identity.value}" is duplicated`,
+        };
+      }
+      seen.add(seenKey);
+      const found = findByKey(stored, identity.key, identity.value);
+      if (found === "duplicate") {
+        return {
+          error: `${normalizeAdminPath(path)} ${identity.key} "${identity.value}" is duplicated`,
+        };
+      }
+      if (found !== "missing") base = cloneValue(found.item);
+    }
+    if (Object.keys(base).length === 0 && isPlain(stored[index])) {
+      base = cloneValue(stored[index]);
+    }
+    for (const child of Object.keys(item)) {
+      if (child === "__proto__" || child === "constructor" || child === "prototype") {
+        return { error: `${normalizeAdminPath(itemPath)}.${child} is not editable` };
+      }
+      const childPath = `${itemPath}.${child}`;
+      if (isHiddenAdminPath(childPath)) continue;
+      const error = applyChild(base, child, item[child], childPath, grants);
+      if (error) return { error };
+    }
+    next.push(base);
+  }
+  return { items: next };
+}
+
+function mergePreservingHidden(
+  parent: Record<string, unknown>,
+  key: string,
+  patchValue: unknown,
+  path: string,
+  grants: readonly { path: string }[],
+): string | null {
+  if (Array.isArray(patchValue)) {
+    const stored = Array.isArray(parent[key]) ? (parent[key] as unknown[]) : [];
+    if (patchValue.every((item) => !isPlain(item))) {
+      parent[key] = cloneValue(patchValue);
+      return null;
+    }
+    const merged = mergeObjectArray(stored, patchValue, path, grants);
+    if ("error" in merged) return merged.error;
+    parent[key] = merged.items;
+    return null;
+  }
+  if (!isPlain(patchValue)) {
+    parent[key] = cloneValue(patchValue);
+    return null;
+  }
+  if (!isPlain(parent[key])) parent[key] = {};
+  const target = parent[key];
+  for (const child of Object.keys(patchValue)) {
+    if (child === "__proto__" || child === "constructor" || child === "prototype") {
+      return `${normalizeAdminPath(path)}.${child} is not editable`;
+    }
+    const childPath = joinPath(path, child);
+    if (isHiddenAdminPath(childPath)) continue;
+    const error = applyChild(target, child, patchValue[child], childPath, grants);
     if (error) return error;
   }
   return null;
@@ -340,11 +461,14 @@ function pruneValue(
   path: string,
   grants: readonly { path: string }[],
 ): unknown | undefined {
-  if (isLockedPath(path)) return undefined;
+  if (isLockedPath(path) || isHiddenAdminPath(path)) return undefined;
   const fully = adminGrantCovers(grants, path);
   const deeper = grantGoesDeeper(grants, path);
   if (!fully && !deeper) return undefined;
-  if (fully && !deeper) return cloneValue(value);
+  const structured = Array.isArray(value) || isPlain(value);
+  if (fully && !deeper && !(preservesHiddenFields(path) && structured)) {
+    return cloneValue(value);
+  }
 
   if (Array.isArray(value)) {
     const items = value.flatMap((item, index) => {

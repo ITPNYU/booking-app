@@ -68,6 +68,7 @@ describe("BookingContentSettings", () => {
       expect(screen.getAllByRole("button", { name: "Save" })[0]).toBeEnabled(),
     );
 
+    expect(screen.getByRole("heading", { name: "Booking customization" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Policy" }));
     expect(
       screen.getByText("Public booking policy shown on the landing page. HTML."),
@@ -76,11 +77,12 @@ describe("BookingContentSettings", () => {
     expect(screen.queryByLabelText("Development")).not.toBeInTheDocument();
     expect(screen.queryByText("approvalFlow")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Names" }));
-    await user.click(screen.getByRole("button", { name: "Rooms" }));
+    await user.click(screen.getByRole("button", { name: "Tenant" }));
+    await user.click(screen.getByRole("button", { name: "Resources" }));
     await user.click(screen.getByRole("button", { name: "Lecture Hall" }));
 
-    expect(screen.getByLabelText("Calendar id")).toHaveValue("secret-cal");
+    expect(screen.queryByLabelText("Calendar id")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chart field")).not.toBeInTheDocument();
     const names = screen.getAllByLabelText("Name");
     expect(names[0]).toHaveValue("Media Commons");
     expect(names[1]).toHaveValue("Lecture Hall");
@@ -103,9 +105,17 @@ describe("BookingContentSettings", () => {
     expect(body.resources[0]).toMatchObject({
       resourceId: "202",
       name: "Hall",
-      calendarId: "secret-cal",
       capacity: 30,
+      services: {
+        catering: expect.objectContaining({
+          descriptionHtml: "<p>Food</p>",
+          mode: "static",
+        }),
+      },
     });
+    expect(body.resources[0].calendarId).toBeUndefined();
+    expect(body.resources[0].services.catering.label).toBeUndefined();
+    expect(body.resources[0].services.catering.chartField).toBeUndefined();
     expect(body.approvalFlow).toBeUndefined();
     expect(body.adminFields).toBeUndefined();
     expect(body.form.alerts[0].slot).toBeUndefined();
