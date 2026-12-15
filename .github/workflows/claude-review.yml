@@ -247,11 +247,11 @@ jobs:
             `app/api/permissions/`; tenant schema shape, defaults, or
             migration; code that writes to Firestore or Google Calendar in
             bulk, including `booking-app/scripts/`; `.github/`; `app.*.yaml`.
-            When it does, the review "body" must START with one line:
-            **High-risk PR:** <the areas touched, as paths>
-            so the human reviewer knows to read this one closely. Changes to
-            tests, comments, or docs inside those paths do not count. Write
-            no risk line for any other PR.
+            Changes to tests, comments, or docs inside those paths do not
+            count. Do not announce the risk level in the review: a line that
+            only lists the touched paths tells the reader nothing the diff
+            does not. The judgement is used for the rollback check on the
+            description (below) and nothing else.
 
             Judge schema changes yourself too. A PR changes the tenant schema
             when its diff adds, removes, renames, or retypes a key that the
@@ -261,8 +261,7 @@ jobs:
             `booking-app/lib/tenant/coerceTenantSchema.ts`,
             `booking-app/lib/tenant/validateTenantSchema.ts`, or new code that
             reads a schema key no environment has yet. When it does, put this
-            line in the review "body", after the High-risk line if there is
-            one:
+            line at the start of the review "body":
             **Schema change:** <keys added / removed / renamed, per tenant>
             The Firestore documents are separate per environment and a deploy
             does not update them, so a key the code needs must be added to
@@ -308,7 +307,7 @@ jobs:
                {
                  "event": "COMMENT",
                  "commit_id": "${{ steps.pr.outputs.sha }}",
-                 "body": "<the High-risk PR and Schema change lines if they apply, then a 1-2 sentence summary, e.g. '2 High, 1 Medium.'>",
+                 "body": "<the Schema change line if it applies, then a 1-2 sentence summary, e.g. '2 High, 1 Medium.'>",
                  "comments": [
                    {"path": "<file>", "line": <new-file line number>, "side": "RIGHT",
                     "body": "**[High]** <concise issue + concrete fix>"}
@@ -321,7 +320,7 @@ jobs:
                separate trusted workflow step submits it.
             Always write /tmp/review.json. If there are no High or Medium findings,
             write it with an empty "comments" array and body "No High or Medium
-            severity issues found." (after the High-risk PR and Schema change lines, if they apply).
+            severity issues found." (after the Schema change line, if it applies).
 
       # Trusted submit: the endpoint is hardcoded in the script, so even if a
       # malicious PR injects instructions into the diff, it can only influence
