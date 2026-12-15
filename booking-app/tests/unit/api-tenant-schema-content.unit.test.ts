@@ -130,6 +130,7 @@ describe("PUT /api/tenantSchema/[tenant]/content", () => {
       createRequest({
         tenant: { name: "Updated" },
         resources: [{ resourceId: "1", name: "Hall", calendarId: "cal-new" }],
+        loadedResourceIds: ["1"],
       }),
       { params },
     );
@@ -156,6 +157,53 @@ describe("PUT /api/tenantSchema/[tenant]/content", () => {
       adminFields?: unknown;
     };
     expect(saved.adminFields).toBeUndefined();
+  });
+
+  it("keeps a room that was added after the page loaded", async () => {
+    mockServerGetDocumentById.mockResolvedValue({
+      ...stored,
+      resources: [
+        { resourceId: "1", name: "Room 1", calendarId: "secret-cal", capacity: 4 },
+        { resourceId: "2", name: "Added", calendarId: "cal-2", capacity: 6 },
+      ],
+    });
+
+    const response = await PUT(
+      createRequest({
+        policy: "<p>Rules</p>",
+        resources: [{ resourceId: "1", name: "Hall" }],
+        loadedResourceIds: ["1"],
+      }),
+      { params },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockServerSaveDataToFirestoreWithId).toHaveBeenCalledWith(
+      "tenantSchema",
+      "mc",
+      expect.objectContaining({
+        resources: [
+          { resourceId: "1", name: "Hall", calendarId: "secret-cal", capacity: 4 },
+          { resourceId: "2", name: "Added", calendarId: "cal-2", capacity: 6 },
+        ],
+      }),
+    );
+    const saved = mockServerSaveDataToFirestoreWithId.mock.calls[0][2] as {
+      loadedResourceIds?: unknown;
+    };
+    expect(saved.loadedResourceIds).toBeUndefined();
+  });
+
+  it("returns 400 and writes nothing when a room list omits the ids the page loaded", async () => {
+    const response = await PUT(
+      createRequest({ resources: [{ resourceId: "1", name: "Hall" }] }),
+      { params },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error).toContain("Refresh the page");
+    expect(mockServerSaveDataToFirestoreWithId).not.toHaveBeenCalled();
   });
 
   it("allows approvalFlow only when the stored list grants it", async () => {

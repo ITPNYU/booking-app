@@ -34,6 +34,17 @@ function cloneRecord(value: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
+function resourceIdsFromSchema(value: Record<string, unknown>): string[] {
+  if (!Array.isArray(value.resources)) return [];
+  return value.resources.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const id = item.resourceId ?? item.roomId;
+    if (typeof id === "string" && id.trim()) return [id.trim()];
+    if (typeof id === "number" && Number.isFinite(id)) return [String(id)];
+    return [];
+  });
+}
+
 export default function BookingContentSettings() {
   const providerSchema = useTenantSchema();
   const params = useParams<{ tenant: string }>();
@@ -45,6 +56,7 @@ export default function BookingContentSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [loadedResourceIds, setLoadedResourceIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!tenant) return;
@@ -60,7 +72,9 @@ export default function BookingContentSettings() {
         }
         const body: unknown = await response.json();
         if (!cancelled && isRecord(body)) {
-          setDraft(cloneRecord(body));
+          const next = cloneRecord(body);
+          setDraft(next);
+          setLoadedResourceIds(resourceIdsFromSchema(next));
           setReady(true);
           setSaved(false);
           setError(null);
@@ -90,7 +104,10 @@ export default function BookingContentSettings() {
       const response = await fetch(`/api/tenantSchema/${tenant}/content`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildAdminContentPatch(draft, grants)),
+        body: JSON.stringify({
+          ...buildAdminContentPatch(draft, grants),
+          loadedResourceIds,
+        }),
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as {

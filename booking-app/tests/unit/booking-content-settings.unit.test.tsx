@@ -101,6 +101,7 @@ describe("BookingContentSettings", () => {
       .mocked(fetch)
       .mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === "PUT");
     const body = JSON.parse(String((put?.[1] as RequestInit).body));
+    expect(body.loadedResourceIds).toEqual(["202"]);
     expect(body.tenant.name).toBe("Commons");
     expect(body.resources[0]).toMatchObject({
       resourceId: "202",

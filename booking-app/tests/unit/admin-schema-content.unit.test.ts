@@ -308,6 +308,96 @@ describe("applyAdminSchemaContent", () => {
     expect(rooms[1]).toEqual({ resourceId: "300", name: "Studio" });
   });
 
+  it("does not copy another room onto a new room with a blank resource id", () => {
+    const result = applyAdminSchemaContent(
+      {
+        ...stored,
+        resources: [
+          { resourceId: "100", name: "Old", calendarId: "cal-old", capacity: 4 },
+        ],
+      },
+      {
+        resources: [
+          { resourceId: "100", name: "Old", capacity: 4 },
+          { resourceId: "", name: "New" },
+        ],
+      },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const rooms = result.document.resources as Record<string, unknown>[];
+    expect(rooms[1]).toEqual({ resourceId: "", name: "New" });
+    expect(rooms[1].calendarId).toBeUndefined();
+  });
+
+  it("keeps a room added after the page loaded", () => {
+    const result = applyAdminSchemaContent(
+      {
+        ...stored,
+        resources: [
+          { resourceId: "100", name: "A", calendarId: "cal-a", capacity: 4 },
+          { resourceId: "202", name: "B", calendarId: "cal-b", capacity: 8 },
+        ],
+      },
+      {
+        policy: "<p>new</p>",
+        resources: [{ resourceId: "100", name: "A renamed", capacity: 4 }],
+      },
+      undefined,
+      { loadedResourceIds: ["100"] },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const rooms = result.document.resources as Record<string, unknown>[];
+    expect(rooms).toEqual([
+      { resourceId: "100", name: "A renamed", calendarId: "cal-a", capacity: 4 },
+      { resourceId: "202", name: "B", calendarId: "cal-b", capacity: 8 },
+    ]);
+    expect(result.document.policy).toBe("<p>new</p>");
+  });
+
+  it("removes a room the loaded page deleted and keeps one it never loaded", () => {
+    const result = applyAdminSchemaContent(
+      {
+        ...stored,
+        resources: [
+          { resourceId: "100", name: "A", calendarId: "cal-a" },
+          { resourceId: "202", name: "B", calendarId: "cal-b" },
+          { resourceId: "300", name: "C", calendarId: "cal-c" },
+        ],
+      },
+      { resources: [{ resourceId: "202", name: "Hall" }] },
+      undefined,
+      { loadedResourceIds: ["100", "202"] },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const rooms = result.document.resources as Record<string, unknown>[];
+    expect(rooms.map((room) => room.resourceId)).toEqual(["202", "300"]);
+    expect(rooms[0]).toMatchObject({ name: "Hall", calendarId: "cal-b" });
+    expect(rooms[1]).toMatchObject({ name: "C", calendarId: "cal-c" });
+  });
+
+  it("rejects a save that would recreate a room deleted since the page loaded", () => {
+    const result = applyAdminSchemaContent(
+      {
+        ...stored,
+        resources: [{ resourceId: "202", name: "B", calendarId: "cal-b" }],
+      },
+      {
+        resources: [
+          { resourceId: "100", name: "A" },
+          { resourceId: "202", name: "B" },
+        ],
+      },
+      undefined,
+      { loadedResourceIds: ["100", "202"] },
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain('resourceId "100" was removed');
+  });
+
   it("rejects development copies, alert slots, and the field list itself", () => {
     const cases = [
       { ccEmails: { approved: { development: "dev@nyu.edu" } } },

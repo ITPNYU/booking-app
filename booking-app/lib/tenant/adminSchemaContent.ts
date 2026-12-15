@@ -5,7 +5,10 @@
  * stored path allows that value and everything under it. `adminFields` and
  * `tenantId` are never writable here. Identity keys (`id`, `resourceId`) may
  * appear on array items so an existing item can be found; they are not
- * written unless their own path is granted.
+ * written unless their own path is granted. A resources save names the room
+ * ids the page loaded. Rooms added after that load are kept. A room the page
+ * removed is deleted. If the page still shows a room the server no longer
+ * has, the save is rejected.
  */
 
 import {
@@ -262,6 +265,9 @@ function mergeObjectArray(
       (typeof item.value === "string" && item.value
         ? { key: "value" as const, value: item.value }
         : null);
+    // A blank id or resourceId is a new row. Index matching is only for rows
+    // that omit identity entirely, such as an option whose value is hidden.
+    const blankIdentity = identity == null && ("id" in item || "resourceId" in item);
     let base: Record<string, unknown> = {};
     if (identity) {
       const seenKey = `${identity.key}:${identity.value}`;
@@ -278,7 +284,7 @@ function mergeObjectArray(
         };
       }
       if (found !== "missing") base = cloneValue(found.item);
-    } else {
+    } else if (!blankIdentity) {
       const storedItem = stored[index];
       if (isPlain(storedItem)) base = cloneValue(storedItem);
     }
@@ -514,11 +520,118 @@ export function buildAdminContentPatch(
   return patch;
 }
 
+function resourceIds(resources: unknown[]): string[] {
+  return resources.flatMap((item) => {
+    if (!isPlain(item)) return [];
+    const id = resourceIdentity(item);
+    return id ? [id] : [];
+  });
+}
+
+/**
+ * The page sends the room ids it loaded. A stored room outside that set was
+ * added later and stays. A loaded id missing from the patch was removed on
+ * the page. A loaded id missing from storage was removed on the server, and
+ * saving would recreate the room without its calendar id.
+ */
+function reconcileLoadedResources(
+  storedResources: unknown[],
+  mergedResources: unknown[],
+  patchResources: unknown[],
+  loadedResourceIds: readonly string[],
+): { items: unknown[] } | { error: string } {
+  const loaded = new Set(loadedResourceIds);
+  const storedById = new Map<string, Record<string, unknown>>();
+  for (const item of storedResources) {
+    if (!isPlain(item)) continue;
+    const id = resourceIdentity(item);
+    if (id) storedById.set(id, item);
+  }
+  const mergedById = new Map<string, unknown>();
+  for (const item of mergedResources) {
+    if (!isPlain(item)) continue;
+    const id = resourceIdentity(item);
+    if (id) mergedById.set(id, item);
+  }
+  const patchIds = new Set(resourceIds(patchResources));
+
+  for (const id of patchIds) {
+    if (loaded.has(id) && !storedById.has(id)) {
+      return {
+        error: `resources resourceId "${id}" was removed. Refresh the page and save again.`,
+      };
+    }
+  }
+
+  const next: unknown[] = [];
+  const placed = new Set<string>();
+  for (const item of storedResources) {
+    if (!isPlain(item)) {
+      next.push(cloneValue(item));
+      continue;
+    }
+    const id = resourceIdentity(item);
+    if (!id) {
+      next.push(cloneValue(item));
+      continue;
+    }
+    if (patchIds.has(id)) {
+      next.push(mergedById.get(id) ?? cloneValue(item));
+      placed.add(id);
+      continue;
+    }
+    if (loaded.has(id)) continue;
+    next.push(cloneValue(item));
+    placed.add(id);
+  }
+  for (const item of mergedResources) {
+    if (!isPlain(item)) continue;
+    const id = resourceIdentity(item);
+    if (!id || placed.has(id)) continue;
+    next.push(item);
+  }
+  return { items: next };
+}
+
+/** Pull `loadedResourceIds` off a content request so it is not saved as schema. */
+export function splitAdminContentRequest(body: unknown):
+  | { ok: true; patch: Record<string, unknown>; loadedResourceIds?: string[] }
+  | { ok: false; error: string } {
+  if (!isPlain(body)) return { ok: false, error: "Content must be a plain object" };
+  const loadedResourceIds = body.loadedResourceIds;
+  const patch: Record<string, unknown> = {};
+  for (const key of Object.keys(body)) {
+    if (key === "loadedResourceIds") continue;
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      return { ok: false, error: `${key} is not editable` };
+    }
+    patch[key] = body[key];
+  }
+  if (loadedResourceIds === undefined) {
+    if (Array.isArray(patch.resources)) {
+      return { ok: false, error: "Refresh the page and save again." };
+    }
+    return { ok: true, patch };
+  }
+  if (
+    !Array.isArray(loadedResourceIds) ||
+    loadedResourceIds.some((id) => typeof id !== "string")
+  ) {
+    return { ok: false, error: "Refresh the page and save again." };
+  }
+  return {
+    ok: true,
+    patch,
+    loadedResourceIds: loadedResourceIds.map((id) => id.trim()).filter(Boolean),
+  };
+}
+
 /** Apply an admin content patch onto a copy of `stored`. */
 export function applyAdminSchemaContent(
   stored: Record<string, unknown>,
   patch: unknown,
   grants: readonly { path: string }[] = defaultAdminFields(),
+  options?: { loadedResourceIds?: readonly string[] },
 ): AdminContentResult {
   if (!isPlain(patch)) {
     return { ok: false, error: "Content must be a plain object" };
@@ -528,6 +641,18 @@ export function applyAdminSchemaContent(
   for (const key of Object.keys(patch)) {
     const error = applyChild(document, key, patch[key], key, grants);
     if (error) return { ok: false, error };
+  }
+  if (options?.loadedResourceIds && Array.isArray(patch.resources)) {
+    const storedResources = Array.isArray(stored.resources) ? stored.resources : [];
+    const mergedResources = Array.isArray(document.resources) ? document.resources : [];
+    const reconciled = reconcileLoadedResources(
+      storedResources,
+      mergedResources,
+      patch.resources,
+      options.loadedResourceIds,
+    );
+    if ("error" in reconciled) return { ok: false, error: reconciled.error };
+    document.resources = reconciled.items;
   }
   return { ok: true, document };
 }

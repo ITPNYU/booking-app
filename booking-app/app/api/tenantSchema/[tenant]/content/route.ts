@@ -11,6 +11,7 @@ import {
   contentEditBase,
   isAdminContentFailure,
   resolveAdminFields,
+  splitAdminContentRequest,
 } from "@/lib/tenant/adminSchemaContent";
 import { coerceTenantSchema } from "@/lib/tenant/coerceTenantSchema";
 import { writeTenantSchemaDocument } from "@/lib/tenant/persistTenantSchema";
@@ -95,8 +96,19 @@ export async function PUT(
       );
     }
 
-    const base = contentEditBase(raw, coerced, patch);
-    const applied = applyAdminSchemaContent(base, patch, resolveAdminFields(raw));
+    const requestBody = splitAdminContentRequest(patch);
+    if (!requestBody.ok) {
+      return NextResponse.json({ error: requestBody.error }, { status: 400 });
+    }
+    const contentPatch = requestBody.patch;
+
+    const base = contentEditBase(raw, coerced, contentPatch);
+    const applied = applyAdminSchemaContent(
+      base,
+      contentPatch,
+      resolveAdminFields(raw),
+      { loadedResourceIds: requestBody.loadedResourceIds },
+    );
     if (isAdminContentFailure(applied)) {
       return NextResponse.json({ error: applied.error }, { status: 400 });
     }
