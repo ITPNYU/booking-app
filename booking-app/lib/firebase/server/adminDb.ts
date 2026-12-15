@@ -253,6 +253,12 @@ export const serverFetchAllDataFromCollection = async <T extends DocumentData>(
   queryConstraints: Constraint[] = [],
   tenant?: string,
   maxDocs?: number,
+  /**
+   * Field paths to return (dotted paths reach into maps). Omit to return whole
+   * documents. Callers that scan a whole collection should pass this: booking
+   * documents carry a multi-kilobyte XState snapshot that most scans never read.
+   */
+  selectFields?: readonly string[],
 ): Promise<T[]> => {
   const tenantCollection = getServerTenantCollection(collectionName, tenant);
   const collectionRef: CollectionReference<T> = db.collection(
@@ -282,6 +288,10 @@ export const serverFetchAllDataFromCollection = async <T extends DocumentData>(
       return [];
     }
     query = query.limit(maxDocs);
+  }
+
+  if (selectFields && selectFields.length > 0) {
+    query = query.select(...selectFields) as Query<T>;
   }
 
   const snapshot: QuerySnapshot<T> = await traceDatabase(
