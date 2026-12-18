@@ -42,6 +42,7 @@ import {
 } from "@/lib/firebase/server/adminDb";
 import { itpBookingMachine } from "@/lib/stateMachines/itpBookingMachine";
 import { mcBookingMachine } from "@/lib/stateMachines/mcBookingMachine";
+import { getMachineForTenant } from "@/lib/stateMachines/xstatePersistence";
 import { NextRequest, NextResponse } from "next/server";
 import { createActor } from "xstate";
 import { sendHTMLEmail } from "@/app/lib/sendHTMLEmail";
@@ -596,8 +597,23 @@ export async function POST(request: NextRequest) {
       isWalkIn: false,
     });
 
-    // Get the appropriate machine for the tenant
-    const machine = getXStateMachine(tenant);
+    // A stored flow that passes schema checks can still fail XState's own
+    // machine checks. Fall back to the checked-in machine so one bad document
+    // does not reject every new booking.
+    let usedStoredFlow = Boolean(tenantSchema?.approvalFlow);
+    let machine;
+    try {
+      machine = usedStoredFlow
+        ? getMachineForTenant(tenant, tenantSchema)
+        : getXStateMachine(tenant);
+    } catch (error) {
+      console.error(
+        `🚨 STORED APPROVAL FLOW FAILED TO COMPILE [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
+        error,
+      );
+      usedStoredFlow = false;
+      machine = getXStateMachine(tenant);
+    }
 
     // For Media Commons, detect service requests from booking data
     let servicesRequested = {};
@@ -628,24 +644,50 @@ export async function POST(request: NextRequest) {
 
     // Create XState actor with booking context
     console.log("🎭 XSTATE: Creating actor...");
-    const bookingActor = createActor(machine, {
-      input: {
-        tenant,
-        selectedRooms,
-        formData: data,
-        bookingCalendarInfo,
-        isWalkIn: false, // TODO: detect walk-in context
-        email,
-        calendarEventId: null, // Will be set after calendar event creation
-        servicesRequested: isMediaCommons ? servicesRequested : undefined,
-        isVip: isMediaCommons ? isVip : false,
-        role: data.role, // Pass role from form data
-      },
-    });
-
-    // Start the actor to trigger initial state evaluation
-    console.log("🎭 XSTATE: Starting actor...");
-    bookingActor.start();
+    const actorInput = {
+      tenant,
+      selectedRooms,
+      formData: data,
+      bookingCalendarInfo,
+      isWalkIn: false, // TODO: detect walk-in context
+      email,
+      calendarEventId: null, // Will be set after calendar event creation
+      servicesRequested: isMediaCommons ? servicesRequested : undefined,
+      isVip: isMediaCommons ? isVip : false,
+      role: data.role, // Pass role from form data
+    };
+    let bookingActor;
+    try {
+      bookingActor = createActor(machine, { input: actorInput });
+      console.log("🎭 XSTATE: Starting actor...");
+      bookingActor.start();
+    } catch (error) {
+      const fallback = usedStoredFlow ? getXStateMachine(tenant) : null;
+      console.error(
+        `🚨 STORED APPROVAL FLOW FAILED TO START [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
+        error,
+      );
+      if (!fallback) {
+        return NextResponse.json(
+          { result: "error", message: "Failed to create booking" },
+          { status: 500 },
+        );
+      }
+      try {
+        machine = fallback;
+        bookingActor = createActor(machine, { input: actorInput });
+        bookingActor.start();
+      } catch (fallbackError) {
+        console.error(
+          `🚨 CHECKED-IN MACHINE FAILED TO START [${tenant?.toUpperCase() || "UNKNOWN"}]:`,
+          fallbackError,
+        );
+        return NextResponse.json(
+          { result: "error", message: "Failed to create booking" },
+          { status: 500 },
+        );
+      }
+    }
     console.log("🎭 XSTATE: Actor started successfully");
 
     // Get the current state after initial evaluation
