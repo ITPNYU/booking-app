@@ -5,7 +5,9 @@
  * stored path allows that value and everything under it. `adminFields` and
  * `tenantId` are never writable here. Identity keys (`id`, `resourceId`) may
  * appear on array items so an existing item can be found; they are not
- * written unless their own path is granted. A resources save names the room
+ * written unless their own path is granted. An option `value` is sent the
+ * same way, so a deleted or reordered option keeps its stored value. A
+ * resources save names the room
  * ids the page loaded. Rooms added after that load are kept. A room the page
  * removed is deleted. If the page still shows a room the server no longer
  * has, the save is rejected.
@@ -485,7 +487,19 @@ function pruneValue(
       if (identity && !(identity.key in pruned)) {
         pruned[identity.key] = identity.value;
       }
-      const keys = Object.keys(pruned).filter((key) => key !== "id" && key !== "resourceId");
+      // Option value is hidden from the form, and it is the row address.
+      // Sending it keeps a label on the same value after a delete or reorder.
+      if (
+        typeof item.value === "string" &&
+        item.value &&
+        !("value" in pruned) &&
+        isHiddenAdminPath(`${path}.value`)
+      ) {
+        pruned.value = item.value;
+      }
+      const keys = Object.keys(pruned).filter(
+        (key) => key !== "id" && key !== "resourceId" && key !== "value",
+      );
       return keys.length > 0 ? [pruned] : [];
     });
     return items;

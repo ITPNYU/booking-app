@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyAdminSchemaContent,
+  buildAdminContentPatch,
   contentEditBase,
   resolveAdminFields,
 } from "@/lib/tenant/adminSchemaContent";
@@ -306,6 +307,75 @@ describe("applyAdminSchemaContent", () => {
       capacity: 12,
     });
     expect(rooms[1]).toEqual({ resourceId: "300", name: "Studio" });
+  });
+
+  it("keeps each option value with its label after the first option is removed", () => {
+    const storedRoom = {
+      resourceId: "103",
+      name: "Garage",
+      services: {
+        staffing: {
+          sections: {
+            audio: {
+              options: [
+                { value: "DIY", label: "No Technician" },
+                { value: "GENERAL", label: "General House Tech" },
+                { value: "A1", label: "A1 Live Sound Engineer" },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const draft = {
+      ...stored,
+      resources: [storedRoom],
+    };
+    const patch = buildAdminContentPatch(
+      {
+        ...draft,
+        resources: [
+          {
+            ...storedRoom,
+            services: {
+              staffing: {
+                sections: {
+                  audio: {
+                    options: [
+                      { value: "GENERAL", label: "General House Tech" },
+                      { value: "A1", label: "A1 Live Sound Engineer" },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+      defaultAdminFields(),
+    );
+    const options = (
+      patch.resources as {
+        services: { staffing: { sections: { audio: { options: { value?: string; label: string }[] } } } };
+      }[]
+    )[0].services.staffing.sections.audio.options;
+    expect(options).toEqual([
+      { value: "GENERAL", label: "General House Tech" },
+      { value: "A1", label: "A1 Live Sound Engineer" },
+    ]);
+
+    const result = applyAdminSchemaContent({ ...stored, resources: [storedRoom] }, patch);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const saved = (
+      result.document.resources as {
+        services: { staffing: { sections: { audio: { options: unknown } } } };
+      }[]
+    )[0].services.staffing.sections.audio.options;
+    expect(saved).toEqual([
+      { value: "GENERAL", label: "General House Tech" },
+      { value: "A1", label: "A1 Live Sound Engineer" },
+    ]);
   });
 
   it("does not copy another room onto a new room with a blank resource id", () => {
