@@ -1,0 +1,136 @@
+{
+  "bookingCalendarInfo": {
+    "allDay": false,
+    "end": "@+1d 11:00",
+    "endStr": "@+1d 11:00",
+    "start": "@+1d 10:00",
+    "startStr": "@+1d 10:00"
+  },
+  "data": {
+    "annexByRoom": {},
+    "attendeeAffiliation": "NYU Members with an active NYU ID",
+    "bookingType": "Other",
+    "catering": "",
+    "cateringByRoom": {},
+    "cateringService": "",
+    "chartFieldForCatering": "",
+    "chartFieldForCateringByRoom": {},
+    "chartFieldForCleaning": "",
+    "chartFieldForCleaningByRoom": {},
+    "chartFieldForFurnishingsByRoom": {},
+    "chartFieldForRoomSetup": "",
+    "chartFieldForRoomSetupByRoom": {},
+    "chartFieldForSecurity": "",
+    "chartFieldForSecurityByRoom": {},
+    "cleaningByRoom": {},
+    "cleaningService": "",
+    "collaboratingDepartments": [],
+    "department": "ITP / IMA / Low Res",
+    "departmentCollaboration": "",
+    "description": "Automated test",
+    "equipmentServicesDetails": "",
+    "equipmentServicesDetailsByRoom": {},
+    "expectedAttendance": "10",
+    "firstName": "VIP",
+    "furnishingsByRoom": {},
+    "furnishingsDetails": "",
+    "furnishingsDetailsByRoom": {},
+    "hireSecurity": "",
+    "hireSecurityByRoom": {},
+    "lastName": "Guest",
+    "mediaServicesDetails": "",
+    "netId": "vip789",
+    "nNumber": "",
+    "otherCollaboratingDepartments": "",
+    "otherDepartment": "",
+    "phoneNumber": "2125551234",
+    "productionSchedule": "",
+    "role": "Faculty",
+    "roomSetup": "",
+    "roomSetupByRoom": {},
+    "school": "Tisch School of the Arts",
+    "secondaryEmail": "",
+    "secondaryFirstName": "",
+    "secondaryLastName": "",
+    "setupDetails": "",
+    "setupDetailsByRoom": {},
+    "sponsorEmail": "",
+    "sponsorFirstName": "",
+    "sponsorLastName": "",
+    "title": "E2E Test Booking"
+  },
+  "email": "vip789@nyu.edu",
+  "isAutoApproval": true,
+  "liaisonUsers": [],
+  "origin": "vip",
+  "requestedBy": "test@nyu.edu",
+  "selectedRooms": [
+    {
+      "autoApproval": {
+        "conditions": {
+          "catering": false,
+          "cleaning": false,
+          "equipment": false,
+          "furnishings": false,
+          "security": false,
+          "setup": false,
+          "staffing": false
+        },
+        "maxHour": {
+          "admin": -1,
+          "faculty": -1,
+          "student": -1
+        },
+        "minHour": {
+          "admin": -1,
+          "faculty": -1,
+          "student": -1
+        },
+        "shouldAutoApprove": true
+      },
+      "calendarId": "mock-calendar-202",
+      "calendarIdProd": "",
+      "capacity": "30",
+      "isEquipment": false,
+      "isWalkIn": false,
+      "isWalkInCanBookTwo": false,
+      "name": "Lecture Hall 202",
+      "needsSafetyTraining": false,
+      "requestLimits": {
+        "perDay": {
+          "admin": -1,
+          "faculty": -1,
+          "student": -1
+        },
+        "perMonth": {
+          "admin": -1,
+          "faculty": -1,
+          "student": -1
+        },
+        "perSemester": {
+          "admin": -1,
+          "faculty": -1,
+          "student": -1
+        },
+        "perWeek": {
+          "admin": -1,
+          "faculty": -1,
+          "student": -1
+        }
+      },
+      "resourceId": "202",
+      "roomId": "202",
+      "services": {},
+      "staffingSections": [],
+      "staffingServices": [],
+      "training": {
+        "formId": "",
+        "infoUrl": "https://sites.google.com/nyu.edu/370jmediacommons/reservations/safety-training",
+        "required": false
+      },
+      "trainingFormUrl": "",
+      "trainingInfoUrl": "https://sites.google.com/nyu.edu/370jmediacommons/reservations/safety-training"
+    }
+  ],
+  "type": "vip"
+}

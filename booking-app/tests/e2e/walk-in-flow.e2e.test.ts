@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
+import { expectSubmitPayload, waitForSubmit } from "./helpers/submit-payload";
 import {
   selectTimeSlot,
   selectRole,
@@ -77,7 +78,9 @@ test.describe("Walk-In Booking Flow", () => {
     });
 
     // ── 6. Submit ──
+    const submit = waitForSubmit(page, "/api/bookingsDirect");
     await page.getByRole("button", { name: "Submit" }).click();
+    expectSubmitPayload("walk-in", await submit);
 
     // ── 7. Confirmation page ──
     await page.waitForURL("**/mc/walk-in/confirmation", { timeout: 15000 });

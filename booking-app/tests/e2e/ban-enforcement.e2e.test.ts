@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
-import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
 import { selectRole, selectTimeSlot } from "./helpers/test-utils";
 
 const BASE_URL =
@@ -12,7 +8,6 @@ const BASE_URL =
 test.describe("Ban Enforcement – banned user blocked", () => {
   test("blocks banned user from booking", async ({ page }) => {
     await registerBookingMocks(page);
-    await registerDefinePropertyInterceptor(page);
 
     // Inject banned user data for the test user (test@nyu.edu)
     await page.addInitScript(() => {
@@ -48,8 +43,6 @@ test.describe("Ban Enforcement – banned user blocked", () => {
         return [];
       };
     });
-
-    await registerWebpackPatcher(page);
 
     // Navigate through the booking flow
     await page.goto(`${BASE_URL}/mc`, { waitUntil: "domcontentloaded" });

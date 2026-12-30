@@ -555,85 +555,6 @@ async function registerMockBookingsFeed(page: Page) {
         return [];
       };
 
-      const overrideClientGetDataByCalendarEventId = async (
-        calendarEventId: string
-      ) => {
-        const bookings = await ensureBookings();
-        const match = bookings.find(
-          (booking: any) => booking.calendarEventId === calendarEventId
-        );
-        if (!match) return null;
-        return {
-          id: match.id ?? match.calendarEventId,
-          ...match,
-        };
-      };
-
-      const syncWebpackExports = () => {
-        const webpackRequire = (window as any).__webpack_require__;
-        const modules = webpackRequire?.c;
-        if (!modules) {
-          return;
-        }
-        Object.values(modules).forEach((mod: any) => {
-          if (mod?.exports) {
-            if ("clientFetchAllDataFromCollection" in mod.exports) {
-              mod.exports.clientFetchAllDataFromCollection =
-                (window as any).clientFetchAllDataFromCollection;
-            }
-            if ("getPaginatedData" in mod.exports) {
-              mod.exports.getPaginatedData =
-                (window as any).getPaginatedData;
-            }
-            if ("clientGetDataByCalendarEventId" in mod.exports) {
-              mod.exports.clientGetDataByCalendarEventId = async (
-                _tableName: any,
-                calendarEventId: string,
-                _tenant?: string
-              ) => {
-                return await overrideClientGetDataByCalendarEventId(
-                  calendarEventId
-                );
-              };
-            }
-          }
-        });
-      };
-
-      if (!(window as any).__mockBookingsWebpackPatched) {
-        const webpackRequire = (window as any).__webpack_require__;
-        if (webpackRequire) {
-          const originalWebpackRequire = webpackRequire;
-          const patchedWebpackRequire = function () {
-            const result = originalWebpackRequire.apply(this, arguments);
-            try {
-              syncWebpackExports();
-            } catch (_err) {
-              // ignore sync errors
-            }
-            return result;
-          };
-          patchedWebpackRequire.m = originalWebpackRequire.m;
-          patchedWebpackRequire.c = originalWebpackRequire.c;
-          (window as any).__webpack_require__ = patchedWebpackRequire;
-          (window as any).__mockBookingsWebpackPatched = true;
-        }
-      }
-
-      try {
-        syncWebpackExports();
-      } catch (_err) {
-        // ignore sync errors
-      }
-
-      (window as any).__applyMockBookingsOverrides = () => {
-        try {
-          syncWebpackExports();
-        } catch (_err) {
-          // ignore sync errors
-        }
-      };
-
       if (Array.isArray(bookings) && bookings.length > 0) {
         (window as any).__mockBookings = bookings.map(enrichBooking);
         (window as any).__bookingE2EMocks = {
@@ -794,15 +715,6 @@ test.describe("Services approval flow (mocked Firestore)", () => {
     await page.waitForLoadState("networkidle");
 
     await page.waitForFunction(
-      () => typeof (window as any).__applyMockBookingsOverrides === "function"
-    );
-    await page.evaluate(() => {
-      if (typeof (window as any).__applyMockBookingsOverrides === "function") {
-        (window as any).__applyMockBookingsOverrides();
-      }
-    });
-
-    await page.waitForFunction(
       () =>
         Array.isArray((window as any).__mockBookings) &&
         (window as any).__mockBookings.length > 0,
@@ -910,9 +822,6 @@ test.describe("Services approval flow (mocked Firestore)", () => {
       await page.evaluate(async () => {
         if (typeof (window as any).__refreshMockBookings === "function") {
           await (window as any).__refreshMockBookings();
-        }
-        if (typeof (window as any).__applyMockBookingsOverrides === "function") {
-          (window as any).__applyMockBookingsOverrides();
         }
       });
 

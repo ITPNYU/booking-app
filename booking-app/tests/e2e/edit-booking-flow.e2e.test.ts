@@ -1,9 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerBookingMocks } from "./helpers/mock-routes";
-import {
-  registerDefinePropertyInterceptor,
-  registerWebpackPatcher,
-} from "./helpers/xstate-mocks";
+import { expectSubmitPayload } from "./helpers/submit-payload";
 import {
   selectRole,
   selectTimeSlot,
@@ -94,9 +91,12 @@ test.describe("Edit Booking Flow", () => {
     await expect(startBtn).toBeVisible();
   });
 
+  // Cannot pass in the e2e environment yet: only the booking's owner may edit
+  // it, and the auth-bypass user is test@nyu.edu, whose NetID "test" the form
+  // rejects as invalid. Any valid NetID fails the ownership check instead.
+  // Needs a bypass user with a well-formed NetID before this can run.
   test.fixme("submit edit calls PUT /api/bookings/edit", async ({ page }) => {
     await registerBookingMocks(page);
-    await registerDefinePropertyInterceptor(page);
 
     const mockBooking = createMockExistingBooking();
 
@@ -168,13 +168,6 @@ test.describe("Edit Booking Flow", () => {
       },
       { booking: mockBooking },
     );
-
-    await registerWebpackPatcher(page, {
-      exports: [
-        "clientFetchAllDataFromCollection",
-        "clientGetDataByCalendarEventId",
-      ],
-    });
 
     // Mock PUT /api/bookings/edit
     await page.route("**/api/bookings/edit", async (route) => {
@@ -249,5 +242,6 @@ test.describe("Edit Booking Flow", () => {
     // Verify PUT request was made
     const putRequest = await putRequestPromise;
     expect(putRequest.method()).toBe("PUT");
+    expectSubmitPayload("edit", putRequest);
   });
 });
