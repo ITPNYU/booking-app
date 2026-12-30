@@ -699,6 +699,16 @@ const autoCancelSchema = z.union([
     .loose(),
 ]);
 
+/**
+ * Which UI a tenant sees while the redesign rolls out (#1737).
+ * - "off" (default when omitted): the current UI everywhere
+ * - "requester": the new UI on requester screens only
+ * - "all": the new UI on requester and staff screens
+ * Read it through `booking-v2/resolveUiVersion`, which treats any other
+ * stored value as "off".
+ */
+export const newUiSchema = z.enum(["off", "requester", "all"]);
+
 export const tenantSchema = z
   .object({
     /** Tenant slug / document id (e.g. mc, itp) */
@@ -731,5 +741,7 @@ export const tenantSchema = z
     calendarConfig: calendarConfigSchema.prefault({}),
     ccEmails: ccEmailsSchema.prefault({}),
     emailNotifications: emailNotificationsSchema.prefault({}),
+    /** Current or new UI for this tenant (see NewUi). */
+    newUi: newUiSchema.default("off"),
   })
   .loose();

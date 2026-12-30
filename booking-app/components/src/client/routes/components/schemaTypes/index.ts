@@ -9,6 +9,7 @@ export { defaultSafetyTrainingInfoUrl } from "@/components/src/constants/safetyT
 export {
   bookingDetailRoleSchema,
   formAlertSeveritySchema,
+  newUiSchema,
   requestLimitBucketKeySchema,
   requestLimitPeriodSchema,
   resourceSchema,
@@ -31,6 +32,7 @@ export type {
   FormConfig,
   FormServicesConfig,
   MappingsConfig,
+  NewUi,
   OriginsConfig,
   ProductionScheduleConfig,
   RequestLimitBucketKey,

@@ -109,11 +109,13 @@ const FIELD_LABELS: Record<string, string> = {
   indexes: "Indexes",
   enabled: "Enabled",
   requiresChartField: "Requires chart field",
+  newUi: "New UI",
 };
 
 const ENUM_OPTIONS: Record<string, string[]> = {
   toggle: ["on", "off", "optional"],
   mode: ["radio", "select", "checkbox", "static", "hidden"],
+  newUi: ["off", "requester", "all"],
 };
 
 const KNOWN_KEYS = new Set<string>([...IDENTITY_KEYS, ...SECTION_KEYS]);
