@@ -8,6 +8,7 @@ import {
 import {
   canAccessMemo,
   canAccessWebCheckoutCart,
+  canViewWebCheckoutCart,
   isMemoContextAllowed,
   isWebCheckoutContextAllowed,
   normalizeMemoRoles,
@@ -324,6 +325,73 @@ describe("WebCheckout cart access", () => {
       ).toBe(false);
       expect(isWebCheckoutContextAllowed(c, undefined, access)).toBe(false);
     }
+  });
+
+  it("canViewWebCheckoutCart follows the roles on staff pages", () => {
+    const c = config(["PA", "SERVICES"], ["PA"]);
+    for (const hasCart of [true, false]) {
+      expect(
+        canViewWebCheckoutCart(
+          c,
+          PageContextLevel.PA,
+          PagePermission.PA,
+          hasCart,
+        ),
+      ).toBe(true);
+      // Liaison is in neither role list.
+      expect(
+        canViewWebCheckoutCart(
+          c,
+          PageContextLevel.LIAISON,
+          PagePermission.ADMIN,
+          hasCart,
+        ),
+      ).toBe(false);
+      // The page context is allowed but the caller's role is not.
+      expect(
+        canViewWebCheckoutCart(
+          c,
+          PageContextLevel.PA,
+          PagePermission.BOOKING,
+          hasCart,
+        ),
+      ).toBe(false);
+      expect(
+        canViewWebCheckoutCart(c, undefined, PagePermission.ADMIN, hasCart),
+      ).toBe(false);
+    }
+  });
+
+  it("canViewWebCheckoutCart shows an assigned cart on My Bookings whatever the roles", () => {
+    const c = config([], []);
+    for (const perm of [PagePermission.BOOKING, PagePermission.ADMIN]) {
+      expect(canViewWebCheckoutCart(c, PageContextLevel.USER, perm, true)).toBe(
+        true,
+      );
+      expect(
+        canViewWebCheckoutCart(c, PageContextLevel.USER, perm, false),
+      ).toBe(false);
+    }
+  });
+
+  it("canViewWebCheckoutCart is always false when showWebCheckout is off", () => {
+    const c = { ...config(["PA", "ADMIN"], ["ADMIN"]), showWebCheckout: false };
+    expect(
+      canViewWebCheckoutCart(
+        c,
+        PageContextLevel.USER,
+        PagePermission.BOOKING,
+        true,
+      ),
+    ).toBe(false);
+    expect(
+      canViewWebCheckoutCart(
+        c,
+        PageContextLevel.ADMIN,
+        PagePermission.ADMIN,
+        true,
+      ),
+    ).toBe(false);
   });
 
   it("keeps the pre-config access under the default schema", () => {

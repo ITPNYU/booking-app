@@ -149,3 +149,24 @@ export function isWebCheckoutContextAllowed(
 ): boolean {
   return isDetailContextAllowed(webCheckoutLists(config), pageContext, access);
 }
+
+/**
+ * Whether the WebCheckout cart is shown, read-only or better, on the page
+ * rendered for `pageContext`. Staff pages follow the `detailsModal` roles. The
+ * USER context (My Bookings) lists only the requester's own bookings, so it
+ * shows an assigned cart whenever `showWebCheckout` is on, whatever the roles.
+ * The bookings table and the details modal both use this, so they agree.
+ */
+export function canViewWebCheckoutCart(
+  config: Pick<DetailsModalConfig, "showWebCheckout"> & WebCheckoutRoleConfig,
+  pageContext: PageContextLevel | undefined,
+  userPermission: PagePermission,
+  hasCart: boolean,
+): boolean {
+  if (!config.showWebCheckout) return false;
+  if (pageContext === PageContextLevel.USER) return hasCart;
+  return (
+    isWebCheckoutContextAllowed(config, pageContext, "view") &&
+    canAccessWebCheckoutCart(config, userPermission, "view")
+  );
+}
