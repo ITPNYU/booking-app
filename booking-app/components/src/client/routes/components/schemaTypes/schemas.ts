@@ -10,7 +10,15 @@ import {
   DEFAULT_REASSIGNED_USER_MESSAGE,
 } from "@/components/src/constants/reassignEmails";
 import { defaultSafetyTrainingInfoUrl } from "@/components/src/constants/safetyTraining";
+import { defaultAdminFields } from "@/lib/tenant/defaultAdminFields";
 import { z } from "zod";
+
+export const adminFieldSchema = z
+  .object({
+    path: z.string().min(1),
+    description: z.string().optional(),
+  })
+  .loose();
 
 export const bookingDetailRoleSchema = z.enum([
   "PA",
@@ -731,5 +739,11 @@ export const tenantSchema = z
     calendarConfig: calendarConfigSchema.prefault({}),
     ccEmails: ccEmailsSchema.prefault({}),
     emailNotifications: emailNotificationsSchema.prefault({}),
+    /**
+     * Paths a tenant admin may edit, with helper text for text fields.
+     * Absent on older documents; the admin form uses the code initial list
+     * until a super admin saves the schema.
+     */
+    adminFields: z.array(adminFieldSchema).default(defaultAdminFields),
   })
   .loose();
